@@ -1,0 +1,9 @@
+{
+  "name": "AltrMed_v2",
+  "description": "Alternative medicine assistant with voice chat and image analysis.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera",
+    "geolocation"
+  ]
+}

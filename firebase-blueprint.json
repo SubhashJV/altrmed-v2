@@ -1,0 +1,56 @@
+{
+  "entities": {
+    "Ad": {
+      "title": "Advertisement",
+      "description": "Stores an advertisement image for the PDF footer, targeted by pin code.",
+      "type": "object",
+      "properties": {
+        "imageBase64": {
+          "type": "string",
+          "description": "Base64 encoded image data."
+        },
+        "pinCode": {
+          "type": "string",
+          "description": "Target pin code for this ad."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the ad was last updated."
+        }
+      },
+      "required": ["imageBase64", "pinCode"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Stores user profile information.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "User's email address."
+        },
+        "lastLogin": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the user last logged in."
+        }
+      },
+      "required": ["email"]
+    }
+  },
+  "firestore": {
+    "/ads/{adId}": {
+      "schema": {
+        "$ref": "#/entities/Ad"
+      },
+      "description": "Collection of targeted advertisements."
+    },
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/User"
+      },
+      "description": "Collection of users."
+    }
+  }
+}
