@@ -7,19 +7,14 @@ runConfig:
 scripts:
   build: "npm run build"
   run: "npm run preview"
-# This tells the build to grab the keys from your 'prod' environment
+environmentName: prod
 env:
   - variable: VITE_GEMINI_API_KEY
-    value: prod
+    value: prod # This points to the secret you named 'prod' in Firebase
     availability:
       - BUILD
       - RUNTIME
   - variable: VITE_FIREBASE_API_KEY
-    value: prod
-    availability:
-      - BUILD
-      - RUNTIME
-  - variable: VITE_FIREBASE_PROJECT_ID
     value: prod
     availability:
       - BUILD
