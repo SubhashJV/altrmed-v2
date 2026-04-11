@@ -1,4 +1,11 @@
+kind: "AppStack"
+schemaVersion: "v1"
 runConfig:
   concurrency: 80
   cpu: 1
   memoryMiB: 512
+scripts:
+  build: "npm run build" # This forces it to use your package.json script
+  run: "npm run preview"
+env:
+  - name: prod
