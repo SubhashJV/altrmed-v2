@@ -7,5 +7,4 @@ runConfig:
 scripts:
   build: "npm run build"
   run: "npm run preview"
-# This tells Firebase to use the 'prod' environment variables you created
 environmentName: prod
