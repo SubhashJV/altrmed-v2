@@ -5,7 +5,7 @@ runConfig:
   cpu: 1
   memoryMiB: 512
 scripts:
-  build: "npm run build" # This forces it to use your package.json script
+  build: "npm run build"
   run: "npm run preview"
-env:
-  - name: prod
+# This connects your file to the 'prod' name you set in the UI
+environmentName: prod
