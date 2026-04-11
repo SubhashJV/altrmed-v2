@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  base: '', // Empty string forces relative paths like "assets/..."
+  base: '', // Empty string is often more effective than './' for Cloud Run
   plugins: [react(), tailwindcss()],
   build: {
     outDir: 'dist',
