@@ -3,11 +3,10 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  base: '', // This is the secret to removing the leading "/"
+  base: './', 
   plugins: [react(), tailwindcss()],
   build: {
-    outDir: 'dist',
-    assetsDir: 'assets',
+    assetsDir: '', // This is the change! It removes the "assets/" subfolder requirement
     emptyOutDir: true,
   },
   preview: {
