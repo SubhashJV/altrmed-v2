@@ -1,0 +1,4 @@
+runConfig:
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 512
