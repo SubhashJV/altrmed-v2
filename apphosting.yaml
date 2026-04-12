@@ -6,4 +6,4 @@ runConfig:
   memoryMiB: 512
 scripts:
   build: 'npm run build'
-  run: 'npm run preview'
+  run: 'npm run start' # <--- Change this from 'preview' to 'start'

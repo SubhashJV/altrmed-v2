@@ -4,9 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
+    "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview --port 8080 --host 0.0.0.0",
+    "start": "sirv dist --port 8080 --host 0.0.0.0 --single",
+    "preview": "sirv dist --port 8080 --host 0.0.0.0 --single",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit"
   },
@@ -26,6 +27,7 @@
     "react-dom": "^19.0.0",
     "react-markdown": "^10.1.0",
     "recharts": "^3.8.1",
+    "sirv-cli": "^3.0.1",
     "vite": "^6.2.0"
   },
   "devDependencies": {
