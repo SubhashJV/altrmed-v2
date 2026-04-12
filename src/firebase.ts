@@ -12,9 +12,9 @@ const firebaseConfig = {
 };
 
 // Custom domain fix for Production
-if (typeof window !== 'undefined' && window.location.hostname === 'altrmed.in') {
-  firebaseConfig.authDomain = 'altrmed.in';
-}
+//if (typeof window !== 'undefined' && window.location.hostname === 'altrmed.in') {
+//  firebaseConfig.authDomain = 'altrmed.in';
+//}
 
 const app = initializeApp(firebaseConfig);
 
