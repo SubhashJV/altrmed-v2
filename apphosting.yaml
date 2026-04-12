@@ -4,6 +4,9 @@ runConfig:
   concurrency: 80
   cpu: 1
   memoryMiB: 512
+  # ADD THESE TWO LINES BELOW
+  environment:
+    - prod
 scripts:
   build: 'npm run build'
-  run: 'npm run start' # <--- Change this from 'preview' to 'start'
+  run: 'npm run start'
