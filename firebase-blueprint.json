@@ -34,9 +34,35 @@
           "type": "string",
           "format": "date-time",
           "description": "When the user last logged in."
+        },
+        "pinCode": {
+          "type": "string",
+          "description": "User's location pin code."
+        },
+        "lastActive": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the user was last active."
+        },
+        "pdfDownloads": {
+          "type": "number",
+          "description": "Number of times the user downloaded a PDF."
         }
       },
       "required": ["email"]
+    },
+    "RegionalInterest": {
+      "title": "Regional Interest",
+      "description": "Stores anonymous intent counts per region.",
+      "type": "object",
+      "properties": {
+        "Ayurveda": { "type": "number" },
+        "Skin Care": { "type": "number" },
+        "Mental Wellness": { "type": "number" },
+        "Digestion": { "type": "number" },
+        "Hair Care": { "type": "number" },
+        "General Health": { "type": "number" }
+      }
     }
   },
   "firestore": {
@@ -51,6 +77,12 @@
         "$ref": "#/entities/User"
       },
       "description": "Collection of users."
+    },
+    "/regional_interests/{prefix}": {
+      "schema": {
+        "$ref": "#/entities/RegionalInterest"
+      },
+      "description": "Collection of anonymous intent counts by PIN prefix."
     }
   }
 }

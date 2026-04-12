@@ -9,8 +9,8 @@ import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import Markdown from "react-markdown";
 import { auth, googleProvider, db } from "./firebase";
-import { signInWithPopup, signOut, onAuthStateChanged, User } from "firebase/auth";
-import { doc, onSnapshot, collection, setDoc, getDocs, query, where } from "firebase/firestore";
+import { signInWithPopup, signOut, onAuthStateChanged, User, signInWithRedirect } from "firebase/auth";
+import { doc, onSnapshot, collection, setDoc, getDocs, query, where, getDoc, increment } from "firebase/firestore";
 import { translations } from "./lib/translations";
 
 export const LotusLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
@@ -32,6 +32,16 @@ const LANGUAGES = [
   { code: "kn-IN", name: "ಕನ್ನಡ (Kannada)" },
   { code: "ml-IN", name: "മലയാളം (Malayalam)" },
 ];
+
+function categorizeIntent(text: string): string {
+  const lowerText = text.toLowerCase();
+  if (/(skin|acne|pimple|glow|face|rash|eczema|moisturizer|complexion)/.test(lowerText)) return "Skin Care";
+  if (/(stress|anxiety|sleep|depression|mood|focus|calm|mental|panic)/.test(lowerText)) return "Mental Wellness";
+  if (/(stomach|gut|digest|bloat|gas|acid|reflux|bowel|constipation|diarrhea)/.test(lowerText)) return "Digestion";
+  if (/(hair|fall|dandruff|scalp|bald|growth)/.test(lowerText)) return "Hair Care";
+  if (/(ayurveda|dosha|vata|pitta|kapha|ashwagandha|triphala|herb|natural remedy)/.test(lowerText)) return "Ayurveda";
+  return "General Health";
+}
 
 export default function App() {
   const [messages, setMessages] = useState<any[]>([]);
@@ -121,10 +131,21 @@ export default function App() {
       
       if (currentUser) {
         try {
-          await setDoc(doc(db, "users", currentUser.uid), {
-            email: currentUser.email,
-            lastLogin: new Date().toISOString()
-          }, { merge: true });
+          const userRef = doc(db, "users", currentUser.uid);
+          const userSnap = await getDoc(userRef);
+          
+          if (!userSnap.exists()) {
+            await setDoc(userRef, {
+              email: currentUser.email,
+              createdAt: new Date().toISOString(),
+              lastLogin: new Date().toISOString()
+            });
+          } else {
+            await setDoc(userRef, {
+              email: currentUser.email,
+              lastLogin: new Date().toISOString()
+            }, { merge: true });
+          }
         } catch (error) {
           console.error("Error saving user data:", error);
         }
@@ -176,6 +197,15 @@ export default function App() {
 
     try {
       const langName = LANGUAGES.find((l) => l.code === language)?.name || "English";
+      
+      // Privacy-First Intent Tracking
+      if (userPinCode && userPinCode.length >= 4) {
+        const prefix = userPinCode.substring(0, 4) + "xx";
+        const category = categorizeIntent(text);
+        const intentRef = doc(db, "regional_interests", prefix);
+        setDoc(intentRef, { [category]: increment(1) }, { merge: true }).catch(err => console.error("Intent tracking error:", err));
+      }
+
       const response = await generateResponse(history, text, image, langName);
       
       setHistory(response.newHistory);
@@ -436,6 +466,16 @@ export default function App() {
             pdf.save("consultation-report.pdf");
           }
           setIsGeneratingPdf(false);
+
+          // Increment PDF downloads count for the user
+          if (user) {
+            import("firebase/firestore").then(({ doc, increment, setDoc }) => {
+              setDoc(doc(db, "users", user.uid), {
+                pdfDownloads: increment(1),
+                lastActive: new Date().toISOString()
+              }, { merge: true }).catch(console.error);
+            });
+          }
           
         } catch (err) {
           console.error("PDF generation error:", err);
@@ -453,7 +493,7 @@ export default function App() {
 
   const handleLogin = async () => {
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithRedirect(auth, googleProvider);
     } catch (error) {
       console.error("Login error:", error);
     }

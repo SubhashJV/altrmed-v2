@@ -1,21 +1,9 @@
-kind: "AppStack"
-schemaVersion: "v1"
+kind: 'AppHostingYaml'
+version: 'v1'
 runConfig:
   concurrency: 80
   cpu: 1
   memoryMiB: 512
 scripts:
-  build: "npm run build"
-  run: "npm run preview"
-environmentName: prod
-env:
-  - variable: VITE_GEMINI_API_KEY
-    value: prod # This points to the secret you named 'prod' in Firebase
-    availability:
-      - BUILD
-      - RUNTIME
-  - variable: VITE_FIREBASE_API_KEY
-    value: prod
-    availability:
-      - BUILD
-      - RUNTIME
+  build: 'npm run build'
+  run: 'npm run start' # <--- Change this from 'preview' to 'start'
