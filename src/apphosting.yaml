@@ -1,0 +1,9 @@
+kind: 'AppHostingYaml'
+version: 'v1'
+runConfig:
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 512
+scripts:
+  build: 'npm run build'
+  run: 'npm run dev'
