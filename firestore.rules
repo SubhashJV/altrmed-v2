@@ -19,6 +19,16 @@ service cloud.firestore {
     //   - email: string (required) - User's email address
     //   - lastLogin: timestamp (optional) - Last login time
     //
+    // Collection: regional_interests
+    // Document ID: {prefix}
+    // Fields:
+    //   - Ayurveda: number
+    //   - Skin Care: number
+    //   - Mental Wellness: number
+    //   - Digestion: number
+    //   - Hair Care: number
+    //   - General Health: number
+    //
     // ===============================================================
 
     // ===============================================================
@@ -47,6 +57,16 @@ service cloud.firestore {
              (!('region' in request.resource.data) || (request.resource.data.region is string && request.resource.data.region.size() > 0 && request.resource.data.region.size() < 10));
     }
 
+    function isValidRegionalInterest() {
+      return request.resource.data.keys().hasOnly(['Ayurveda', 'Skin Care', 'Mental Wellness', 'Digestion', 'Hair Care', 'General Health']) &&
+             (!('Ayurveda' in request.resource.data) || request.resource.data['Ayurveda'] is number) &&
+             (!('Skin Care' in request.resource.data) || request.resource.data['Skin Care'] is number) &&
+             (!('Mental Wellness' in request.resource.data) || request.resource.data['Mental Wellness'] is number) &&
+             (!('Digestion' in request.resource.data) || request.resource.data['Digestion'] is number) &&
+             (!('Hair Care' in request.resource.data) || request.resource.data['Hair Care'] is number) &&
+             (!('General Health' in request.resource.data) || request.resource.data['General Health'] is number);
+    }
+
     // ===============================================================
     // Rules
     // ===============================================================
@@ -58,6 +78,10 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isAdmin();
       allow create, update: if isAuthenticated() && request.auth.uid == userId;
+    }
+    match /regional_interests/{prefix} {
+      allow read: if isAdmin();
+      allow create, update: if isValidRegionalInterest();
     }
   }
 }
