@@ -181,8 +181,24 @@ export default function App() {
       try {
         const userRef = doc(db, "users", currentUser.uid);
         
-        // Use setDoc with merge instead of getDoc + setDoc to save a read unit
-        // setDoc with merge: true will only count as a write, not a read + write
+        // Fetch existing profile to restore PIN code
+        const userDoc = await getDoc(userRef);
+        let currentPin = userPinCode;
+        if (userDoc.exists()) {
+          const userData = userDoc.data();
+          if (userData.pinCode && !currentPin) {
+            currentPin = userData.pinCode;
+            setUserPinCode(currentPin);
+            lastSyncedPin.current = currentPin;
+          }
+        }
+
+        // If still no PIN after DB fetch, try one more silent locate as authenticated user
+        if (!currentPin) {
+          locateUser(true);
+        }
+
+        // Update last login
         await setDoc(userRef, {
           email: currentUser.email,
           lastLogin: new Date().toISOString()
