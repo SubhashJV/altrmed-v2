@@ -184,11 +184,12 @@ export function AdminPanel() {
     )).sort();
 
     // Standardized pin prefix for current filter
-    const standardizedFilterPin = adFilterPin === "default" 
+    const activePinSource = manualPinMode ? adPinCode : adFilterPin;
+    const standardizedFilterPin = activePinSource === "default" 
       ? "default"
-      : (adFilterPin !== "All" 
-          ? (adFilterPin.length >= 4 ? adFilterPin.substring(0, 4).toLowerCase() + "xx" : adFilterPin) 
-          : "All");
+      : (activePinSource === "All" && !manualPinMode
+          ? "All" 
+          : (activePinSource.length >= 4 ? activePinSource.substring(0, 4).toLowerCase() + "xx" : activePinSource));
 
     const filteredUsers = selectedRegionFilter === "All" 
       ? users 
@@ -260,7 +261,7 @@ export function AdminPanel() {
       .sort((a, b) => b.value - a.value);
 
     return { uniqueUserPrefixes, uniqueAdPrefixes, standardizedFilterPin, totalUsers, activeToday, activeLast30Days, topRegions, totalDownloads, chartData };
-  }, [users, ads, regionalInterests, selectedRegionFilter, adFilterPin]);
+  }, [users, ads, regionalInterests, selectedRegionFilter, adFilterPin, manualPinMode, adPinCode]);
 
   const processedUsers = useMemo(() => {
     let result = [...users];
@@ -382,66 +383,75 @@ export function AdminPanel() {
                 <p className="text-sm text-gray-500">Pick a region to view or manage its ad positions.</p>
               </div>
               
-              <div className="flex flex-col sm:flex-row gap-3">
-                <div className="relative group">
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#2c4c5b]">
-                    <Search className="h-4 w-4" />
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <div className="relative group flex items-center gap-2">
+                    {!manualPinMode ? (
+                      <div className="relative group">
+                        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#2c4c5b]">
+                          <Search className="h-4 w-4" />
+                        </div>
+                        <select 
+                          value={adFilterPin}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === "custom") {
+                              setManualPinMode(true);
+                              setAdFilterPin("All");
+                              setAdPinCode("");
+                            } else {
+                              setManualPinMode(false);
+                              setAdFilterPin(val);
+                              setAdPinCode(val === "All" ? "" : val);
+                            }
+                          }}
+                          className="pl-10 pr-4 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-[#2c4c5b] focus:border-[#2c4c5b] shadow-sm transition-all min-w-[240px]"
+                        >
+                          <option value="All">View All Active Ads</option>
+                          <option value="default" className="text-emerald-600 font-bold">Default Ads (Fallback)</option>
+                          <optgroup label="Regions with Active Users">
+                            {analytics.uniqueUserPrefixes.map(prefix => (
+                              <option key={prefix} value={prefix}>{prefix}</option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Other Ad Regions">
+                            {analytics.uniqueAdPrefixes.filter(p => !analytics.uniqueUserPrefixes.includes(p)).map(prefix => (
+                              <option key={prefix} value={prefix}>{prefix}</option>
+                            ))}
+                          </optgroup>
+                          <option value="custom" className="text-blue-600 font-bold">+ New Target PIN</option>
+                        </select>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 animate-in slide-in-from-right-2">
+                        <div className="relative">
+                          <input 
+                            type="text" 
+                            placeholder="Enter PIN (e.g. 560021)"
+                            value={adPinCode}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setAdPinCode(val);
+                            }}
+                            className="w-48 px-4 py-2.5 border-2 border-[#2c4c5b] rounded-xl text-sm font-bold focus:outline-none placeholder:font-normal placeholder:text-gray-400"
+                            autoFocus
+                          />
+                          <div className="absolute -top-2 left-3 bg-white px-1 text-[10px] font-bold text-[#2c4c5b] uppercase tracking-wider">New Targeting Region</div>
+                        </div>
+                        <button 
+                          onClick={() => {
+                            setManualPinMode(false);
+                            setAdFilterPin("All");
+                            setAdPinCode("");
+                          }}
+                          className="p-2.5 bg-gray-100 hover:bg-gray-200 rounded-xl text-gray-500 transition-colors"
+                          title="Cancel"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <select 
-                    value={adFilterPin}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === "custom") {
-                        setManualPinMode(true);
-                        setAdFilterPin("All");
-                        setAdPinCode("");
-                      } else {
-                        setManualPinMode(false);
-                        setAdFilterPin(val);
-                        setAdPinCode(val === "All" ? "" : val);
-                      }
-                    }}
-                    className="pl-10 pr-4 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-[#2c4c5b] focus:border-[#2c4c5b] shadow-sm transition-all min-w-[240px]"
-                  >
-                    <option value="All">View All Active Ads</option>
-                    <option value="default" className="text-emerald-600 font-bold">Default Ads (Fallback)</option>
-                    <optgroup label="Regions with Active Users">
-                      {analytics.uniqueUserPrefixes.map(prefix => (
-                        <option key={prefix} value={prefix}>{prefix}</option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Other Ad Regions">
-                      {analytics.uniqueAdPrefixes.filter(p => !analytics.uniqueUserPrefixes.includes(p)).map(prefix => (
-                        <option key={prefix} value={prefix}>{prefix}</option>
-                      ))}
-                    </optgroup>
-                    <option value="custom" className="text-blue-600 font-bold">+ New Target PIN</option>
-                  </select>
                 </div>
-
-                {manualPinMode && (
-                  <div className="flex items-center gap-2 animate-in slide-in-from-right-2">
-                    <input 
-                      type="text" 
-                      placeholder="PIN Prefix (5600)"
-                      value={adPinCode}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setAdPinCode(val);
-                        setAdFilterPin("All");
-                      }}
-                      className="w-36 px-4 py-2.5 border-2 border-[#2c4c5b] rounded-xl text-sm font-bold focus:outline-none"
-                      autoFocus
-                    />
-                    <button 
-                      onClick={() => setManualPinMode(false)}
-                      className="p-2.5 bg-gray-100 hover:bg-gray-200 rounded-xl text-gray-500 transition-colors"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-              </div>
             </div>
 
             {adError && (
@@ -467,10 +477,10 @@ export function AdminPanel() {
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-100">
                   {REGIONS.map((region) => {
-                    const activePrefix = manualPinMode ? adPinCode : (adFilterPin === "All" ? "" : adFilterPin);
+                    const activePrefix = analytics.standardizedFilterPin === "All" ? "" : analytics.standardizedFilterPin;
                     const adsForRegion = ads.filter(ad => 
                       ad.region === region.id && 
-                      (adFilterPin === "All" ? true : ad.pinCode === analytics.standardizedFilterPin)
+                      (analytics.standardizedFilterPin === "All" ? true : ad.pinCode === analytics.standardizedFilterPin)
                     );
                     
                     const isRowDisabled = adFilterPin === "All" && !manualPinMode;
@@ -504,7 +514,7 @@ export function AdminPanel() {
                           )}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <span className={`text-xs font-bold px-2 py-1 rounded-md ${adsForRegion.length > 0 ? 'bg-blue-50 text-blue-600' : 'text-gray-300'}`}>
+                          <span className={`text-xs font-bold px-2 py-1 rounded-md ${adsForRegion.length > 0 ? 'bg-blue-50 text-blue-600' : (activePrefix ? 'bg-gray-50 text-gray-400' : 'text-gray-300')}`}>
                             {adsForRegion.length > 0 ? adsForRegion[0].pinCode : (activePrefix || "—")}
                           </span>
                         </td>
