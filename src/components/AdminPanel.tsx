@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { User } from "firebase/auth";
 import { doc, setDoc, collection, onSnapshot, deleteDoc, query, limit, orderBy, getDocs } from "firebase/firestore";
 import { db, auth } from "../firebase";
 import { Upload, Loader2, CheckCircle2, Trash2, MapPin, Users, LayoutTemplate, Activity, Clock, Target, Download, ShieldAlert, ArrowUpDown, CalendarDays, Filter, BarChart3, ShieldCheck, Search, X } from "lucide-react";
@@ -23,7 +24,7 @@ const REGIONS = [
   { id: "4d", name: "4d footer", ratio: "1665 x 225 px" },
 ];
 
-export function AdminPanel() {
+export function AdminPanel({ user, onRefreshAds }: { user: User | null, onRefreshAds?: () => void }) {
   const [isUploadingAd, setIsUploadingAd] = useState(false);
   const [adSuccess, setAdSuccess] = useState(false);
   const [adError, setAdError] = useState<string | null>(null);
@@ -38,16 +39,24 @@ export function AdminPanel() {
   const [regionalInterests, setRegionalInterests] = useState<Record<string, any>>({});
   const [activeTab, setActiveTab] = useState<"ads" | "analytics" | "users" | "admins">("ads");
   const [selectedRegionFilter, setSelectedRegionFilter] = useState<string>("All");
-  const isSuperAdmin = auth.currentUser?.email === 'jvsubhash@gmail.com';
+  const isSuperAdmin = user?.email === 'jvsubhash@gmail.com';
   const [sortConfig, setSortConfig] = useState<{key: 'lastLogin' | 'pdfDownloads', direction: 'asc' | 'desc'}>({ key: 'lastLogin', direction: 'desc' });
   const [filter30Days, setFilter30Days] = useState(false);
   const uploadFormRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Optimization: When admin panel loads, ask parent to fetch ALL ads so we can manage them
+    if (onRefreshAds) {
+      onRefreshAds();
+    }
+  }, []);
 
   useEffect(() => {
     // Optimization: Use getDocs for one-time fetches where real-time is not critical
     // This dramatically reduces daily read-unit consumption
     const fetchData = async () => {
       try {
+        // Fetch ads locally as well to ensure management works immediately if parent hasn't finished
         const adsSnap = await getDocs(collection(db, "ads"));
         setAds(adsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
 

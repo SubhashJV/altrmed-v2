@@ -55,6 +55,7 @@ export default function App() {
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [ads, setAds] = useState<any[]>([]);
   const [userPinCode, setUserPinCode] = useState("");
+  const [loadedPins, setLoadedPins] = useState<Set<string>>(new Set());
   const [isLocating, setIsLocating] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const summaryContainerRef = useRef<HTMLDivElement>(null);
@@ -129,12 +130,43 @@ export default function App() {
 
   const hasLocatedRef = useRef(false);
 
-  const fetchAds = async () => {
+  const fetchAds = async (pin?: string) => {
+    const targetPin = pin || "default";
+    
+    // Skip if already loaded in this session except for generic refresh
+    if (pin && loadedPins.has(targetPin)) return;
+
     setIsLoadingAds(true);
     try {
-      const adsSnap = await getDocs(collection(db, "ads"));
-      const adsList = adsSnap.docs.map(doc => doc.data());
-      setAds(adsList);
+      let adsList: any[] = [];
+      
+      if (pin) {
+        // Fetch specific PIN prefix ads
+        const q = query(collection(db, "ads"), where("pinCode", "==", targetPin));
+        const adsSnap = await getDocs(q);
+        adsList = adsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+        setAds(prev => {
+          const filtered = prev.filter(a => a.pinCode !== targetPin);
+          return [...filtered, ...adsList];
+        });
+        
+        setLoadedPins(prev => {
+          const next = new Set(prev);
+          next.add(targetPin);
+          return next;
+        });
+      } else {
+        // Generic refresh/admin view: fetch ALL ads
+        const collectionRef = collection(db, "ads");
+        const adsSnap = await getDocs(collectionRef);
+        adsList = adsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setAds(adsList);
+        
+        // Mark all pins as loaded to prevent redundant fetches
+        const pins = new Set(adsList.map(a => a.pinCode));
+        setLoadedPins(pins);
+      }
     } catch (error: any) {
       if (error?.message?.includes("Quota exceeded")) {
         console.warn("Firestore Quota reached for the day. Regional ads may not load.");
@@ -152,8 +184,16 @@ export default function App() {
       locateUser(true);
       hasLocatedRef.current = true;
     }
-    fetchAds();
+    fetchAds("default");
   }, []);
+
+  // Fetch regional ads when PIN is determined
+  useEffect(() => {
+    if (userPinCode && userPinCode.length >= 4) {
+      const pinPrefix = userPinCode.substring(0, 4).toLowerCase() + "xx";
+      fetchAds(pinPrefix);
+    }
+  }, [userPinCode]);
 
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
@@ -642,7 +682,7 @@ export default function App() {
           </button>
 
           <button 
-            onClick={fetchAds}
+            onClick={() => fetchAds()}
             disabled={isLoadingAds}
             className="p-2 text-gray-400 hover:text-[#2c4c5b] hover:bg-gray-100 rounded-lg transition-all"
             title="Refresh regional content"
@@ -793,7 +833,10 @@ export default function App() {
               </div>
             </div>
           ) : showAdminPanel && isAdmin ? (
-            <AdminPanel />
+            <AdminPanel 
+              user={user} 
+              onRefreshAds={() => fetchAds()} 
+            />
           ) : (
             <>
               <Disclaimer languageCode={language} />
