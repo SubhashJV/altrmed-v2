@@ -1,15 +1,15 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { Disclaimer } from "./components/Disclaimer";
 import { ChatMessage } from "./components/ChatMessage";
 import { InputArea } from "./components/InputArea";
 import { AdminPanel } from "./components/AdminPanel";
 import { generateResponse } from "./lib/gemini";
-import { Leaf, Download, Loader2, LogIn, LogOut, Navigation, Lock } from "lucide-react";
+import { Leaf, Download, Loader2, LogIn, LogOut, Navigation, Lock, Activity } from "lucide-react";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import Markdown from "react-markdown";
 import { auth, googleProvider, db } from "./firebase";
-import { signInWithPopup, signOut, onAuthStateChanged, User, signInWithRedirect } from "firebase/auth";
+import { signInWithPopup, signOut, onAuthStateChanged, User } from "firebase/auth";
 import { doc, onSnapshot, collection, setDoc, getDocs, query, where, getDoc, increment } from "firebase/firestore";
 import { translations } from "./lib/translations";
 
@@ -44,6 +44,7 @@ function categorizeIntent(text: string): string {
 }
 
 export default function App() {
+  const [isLoadingAds, setIsLoadingAds] = useState(false);
   const [messages, setMessages] = useState<any[]>([]);
   const [history, setHistory] = useState<any[]>([]); 
   const [isLoading, setIsLoading] = useState(false);
@@ -65,8 +66,15 @@ export default function App() {
       if (!silent) alert("Geolocation is not supported by your browser");
       return;
     }
-    setIsLocating(true);
+    console.log("Starting geolocation request...");
     
+    // Debug: Check if geolocation is actually allowed by policy
+    if ((document as any).featurePolicy && !(document as any).featurePolicy.allowsFeature('geolocation')) {
+      console.warn("Feature Policy: Geolocation is explicitly DISALLOWED in this document.");
+    }
+
+    setIsLocating(true);
+
     // Add timeout for the fetch request
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000); // 8 second timeout for API
@@ -119,61 +127,117 @@ export default function App() {
     );
   };
 
+  const hasLocatedRef = useRef(false);
+
+  const fetchAds = async () => {
+    setIsLoadingAds(true);
+    try {
+      const adsSnap = await getDocs(collection(db, "ads"));
+      const adsList = adsSnap.docs.map(doc => doc.data());
+      setAds(adsList);
+    } catch (error: any) {
+      if (error?.message?.includes("Quota exceeded")) {
+        console.warn("Firestore Quota reached for the day. Regional ads may not load.");
+      } else {
+        console.error("Error fetching ads:", error);
+      }
+    } finally {
+      setIsLoadingAds(false);
+    }
+  };
+
   useEffect(() => {
     // Automatically try to locate the user on load silently
-    locateUser(true);
+    if (!hasLocatedRef.current) {
+      locateUser(true);
+      hasLocatedRef.current = true;
+    }
+    fetchAds();
   }, []);
 
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
-      setIsAdmin(currentUser?.email === "jvsubhash@gmail.com");
       
-      if (currentUser) {
+      if (!currentUser) {
+        setIsAdmin(false);
+        return;
+      }
+
+      if (currentUser.email === "jvsubhash@gmail.com") {
+        setIsAdmin(true);
+      } else if (currentUser.email && currentUser.emailVerified) {
         try {
-          const userRef = doc(db, "users", currentUser.uid);
-          const userSnap = await getDoc(userRef);
-          
-          if (!userSnap.exists()) {
-            await setDoc(userRef, {
-              email: currentUser.email,
-              createdAt: new Date().toISOString(),
-              lastLogin: new Date().toISOString()
-            });
-          } else {
-            await setDoc(userRef, {
-              email: currentUser.email,
-              lastLogin: new Date().toISOString()
-            }, { merge: true });
-          }
+          // Optimization: Check for admin status
+          const adminDoc = await getDoc(doc(db, "admins", currentUser.email));
+          setIsAdmin(adminDoc.exists());
         } catch (error) {
+          console.error("Error checking admin status:", error);
+          setIsAdmin(false);
+        }
+      }
+
+      // Sync user profile once on login
+      try {
+        const userRef = doc(db, "users", currentUser.uid);
+        
+        // Use setDoc with merge instead of getDoc + setDoc to save a read unit
+        // setDoc with merge: true will only count as a write, not a read + write
+        await setDoc(userRef, {
+          email: currentUser.email,
+          lastLogin: new Date().toISOString()
+        }, { merge: true });
+      } catch (error: any) {
+        if (error?.message?.includes("Quota exceeded")) {
+          console.warn("Firestore Quota reached. User session data not synced.");
+        } else {
           console.error("Error saving user data:", error);
         }
       }
     });
 
-    const unsubscribeAds = onSnapshot(collection(db, "ads"), (snapshot) => {
-      const adsList = snapshot.docs.map(doc => doc.data());
-      setAds(adsList);
-    }, (error) => {
-      console.error("Error fetching ads:", error);
-    });
-
     return () => {
       unsubscribeAuth();
-      unsubscribeAds();
     };
   }, []);
 
   // Sync PIN code to user profile for analytics
+  const lastSyncedPin = useRef<string>("");
   useEffect(() => {
-    if (user && userPinCode) {
+    if (user && userPinCode && userPinCode !== lastSyncedPin.current) {
       setDoc(doc(db, "users", user.uid), {
         pinCode: userPinCode,
         lastActive: new Date().toISOString()
-      }, { merge: true }).catch(console.error);
+      }, { merge: true })
+      .then(() => {
+        lastSyncedPin.current = userPinCode;
+      })
+      .catch((err: any) => {
+        if (err?.message?.includes("Quota exceeded")) {
+           // Silently ignore quota errors for background sync
+           console.warn("Quota reached; PIN not synced.");
+        } else {
+           console.error(err);
+        }
+      });
     }
   }, [user, userPinCode]);
+
+  const relevantAds = useMemo(() => {
+    // If no pin code at all, we could still show default ads
+    if (!userPinCode || userPinCode.length < 4) {
+      return ads.filter(ad => ad.pinCode === "default");
+    }
+    
+    const prefix = userPinCode.substring(0, 4).toLowerCase();
+    const locationAds = ads.filter(ad => ad.pinCode && ad.pinCode.toLowerCase().startsWith(prefix));
+    
+    // If we have specific ads for this PIN, use them
+    if (locationAds.length > 0) return locationAds;
+    
+    // Otherwise, fall back to default ads
+    return ads.filter(ad => ad.pinCode === "default");
+  }, [ads, userPinCode]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -206,7 +270,7 @@ export default function App() {
         setDoc(intentRef, { [category]: increment(1) }, { merge: true }).catch(err => console.error("Intent tracking error:", err));
       }
 
-      const response = await generateResponse(history, text, image, langName);
+      const response = await generateResponse(history, text, image, langName, language);
       
       setHistory(response.newHistory);
       setMessages((prev) => [
@@ -216,14 +280,21 @@ export default function App() {
     } catch (error: any) {
       console.error("Error generating response:", error);
       let errorMessage = "I'm sorry, I encountered an error processing your request. Please try again.";
-      if (error?.message?.includes("429") || error?.message?.includes("RESOURCE_EXHAUSTED") || error?.status === 429) {
+      
+      const errorStr = typeof error === 'string' ? error : (error?.message || "");
+      
+      if (errorStr.includes("429") || errorStr.includes("RESOURCE_EXHAUSTED") || error?.status === 429) {
         errorMessage = "API quota exceeded. Please try again later or check your Gemini API billing details.";
-      } else if (error?.message?.includes("timed out")) {
+      } else if (errorStr.includes("timed out")) {
         errorMessage = "The request timed out. The server might be busy. Please try again.";
-      } else if (error?.message) {
-        // Optionally include the actual error message for debugging
-        errorMessage = `Error: ${error.message}. Please try again.`;
+      } else if (errorStr.includes("502") || errorStr.includes("Bad Gateway") || errorStr.includes("<html>")) {
+        errorMessage = "The server is temporarily busy (Gateway Error). Please try sending your message again in a moment.";
+      } else if (errorStr) {
+        // Optionally include the actual error message for debugging, but truncate if it looks like HTML
+        const cleanMsg = errorStr.includes("<html>") ? "Gateway Error" : errorStr;
+        errorMessage = `Error: ${cleanMsg}. Please try again.`;
       }
+      
       setMessages((prev) => [
         ...prev,
         { role: "model", text: errorMessage },
@@ -238,37 +309,8 @@ export default function App() {
     
     setIsGeneratingPdf(true);
     try {
-      // Use the locally synced ads state instead of fetching from Firestore
-      let targetAds = ads.filter(ad => ad.pinCode === userPinCode.trim());
-
-      // If no exact match or no pin code provided, find the closest pin code or just use any available ads
-      if (targetAds.length === 0 && ads.length > 0) {
-        if (userPinCode.trim()) {
-          const userPinNum = parseInt(userPinCode.trim(), 10);
-          if (!isNaN(userPinNum)) {
-            let closestPin = ads[0].pinCode;
-            let minDiff = Math.abs(parseInt(closestPin, 10) - userPinNum);
-            
-            for (const ad of ads) {
-              const adPinNum = parseInt(ad.pinCode, 10);
-              if (!isNaN(adPinNum)) {
-                const diff = Math.abs(adPinNum - userPinNum);
-                if (diff < minDiff) {
-                  minDiff = diff;
-                  closestPin = ad.pinCode;
-                }
-              }
-            }
-            targetAds = ads.filter(ad => ad.pinCode === closestPin);
-          } else {
-            // If pin code is not a number, just use the first available pin code's ads
-            targetAds = ads.filter(ad => ad.pinCode === ads[0].pinCode);
-          }
-        } else {
-          // If no pin code provided, just use the first available pin code's ads
-          targetAds = ads.filter(ad => ad.pinCode === ads[0].pinCode);
-        }
-      }
+      // Use the already filtered relevantAds which handle prefix normalization
+      const targetAds = [...relevantAds];
 
       // Wait for React to render the hidden div
       setTimeout(async () => {
@@ -293,9 +335,9 @@ export default function App() {
           const contentHeight = pdfHeight - headerHeight - footerHeight;
           
           const sidebarAdW = rightSidebarWidth;
-          const sidebarAdH = (contentHeight - 40) / 3 - 15;
-          const bannerAdW = contentWidth;
-          const bannerAdH = headerHeight - 30;
+          const sidebarAdH = (contentHeight - 20) / 2 - 10; 
+          const bannerAdW = pdfWidth - 40; // Full width (20pt margins)
+          const bannerAdH = headerHeight - 15; // Increased height to fill top/bottom areas
 
           // Helper to fit image to exact container ratio without stretching
           const fitImageToRatio = (base64: string, targetW: number, targetH: number): Promise<string> => {
@@ -352,28 +394,41 @@ export default function App() {
             if (!ad.region) return;
             let targetW = sidebarAdW - 4; // -4 for frame padding
             let targetH = sidebarAdH - 4;
-            if (ad.region === "1") { targetW = bannerAdW - 4; targetH = bannerAdH - 4; }
-            if (ad.region === "5") { targetW = bannerAdW - 4; targetH = bannerAdH - 4; }
+            // a and d are banners (header/footer)
+            if (ad.region.endsWith('a') || ad.region.endsWith('d')) { 
+              targetW = bannerAdW - 4; 
+              targetH = bannerAdH - 4; 
+            }
             processedAds[ad.region] = await fitImageToRatio(ad.imageBase64, targetW, targetH);
           }));
 
-          const drawAds = (pagePdf: any) => {
-            // 1. Clear header, footer, and right margin with white to cover any overflowing content
-            pagePdf.setFillColor(255, 255, 255);
+          const drawAds = (pagePdf: any, pageNum: number) => {
+            // 1. Draw Elegant Shaded Backgrounds for Ad Areas
+            pagePdf.setFillColor(249, 250, 251); // Very light gray
+            
+            // Header Shading
             pagePdf.rect(0, 0, pdfWidth, headerHeight, 'F');
+            
+            // Footer Shading
             pagePdf.rect(0, pdfHeight - footerHeight, pdfWidth, footerHeight, 'F');
+            
+            // Sidebar Shading
             pagePdf.rect(rightSidebarX - 10, 0, pdfWidth - rightSidebarX + 10, pdfHeight, 'F');
 
-            // 2. Draw Elegant Sidebar Background
-            pagePdf.setFillColor(249, 250, 251); // Very light gray
-            pagePdf.rect(rightSidebarX - 10, headerHeight, pdfWidth - rightSidebarX + 10, contentHeight, 'F');
-            
-            // 3. Draw Separator Line
+            // 2. Draw Separator Lines (Mirror squared C shape boundary)
             pagePdf.setDrawColor(229, 231, 235); // gray-200
             pagePdf.setLineWidth(1);
+            
+            // Vertical boundary line (only between header and footer)
             pagePdf.line(rightSidebarX - 10, headerHeight, rightSidebarX - 10, pdfHeight - footerHeight);
+            
+            // Horizontal header boundary line (stops at sidebar)
+            pagePdf.line(0, headerHeight, rightSidebarX - 10, headerHeight);
+            
+            // Horizontal footer boundary line (stops at sidebar)
+            pagePdf.line(0, pdfHeight - footerHeight, rightSidebarX - 10, pdfHeight - footerHeight);
 
-            // 4. Sidebar Header Text
+            // 3. Sidebar Header Text
             pagePdf.setFontSize(8);
             pagePdf.setTextColor(156, 163, 175); // gray-400
             pagePdf.setFont("helvetica", "bold");
@@ -399,26 +454,31 @@ export default function App() {
               }
             };
 
-            // Region 2: Right Top
-            if (processedAds["2"]) {
-              drawFramedAd(processedAds["2"], rightSidebarX, headerHeight + 25, sidebarAdW, sidebarAdH, "ad2");
-            }
-            // Region 3: Right Middle
-            if (processedAds["3"]) {
-              drawFramedAd(processedAds["3"], rightSidebarX, headerHeight + 25 + sidebarAdH + 15, sidebarAdW, sidebarAdH, "ad3");
-            }
-            // Region 4: Right Bottom
-            if (processedAds["4"]) {
-              drawFramedAd(processedAds["4"], rightSidebarX, headerHeight + 25 + (sidebarAdH + 15) * 2, sidebarAdW, sidebarAdH, "ad4");
-            }
+            if (pageNum <= 4) {
+              const prefix = pageNum.toString();
+              
+              // Header (a) - Positioned at the very top with 20pt side margins
+              const adA = processedAds[`${prefix}a`];
+              if (adA) drawFramedAd(adA, 20, 10, bannerAdW, bannerAdH, `ad${prefix}a`, "ADVERTISEMENT");
 
-            // Region 1: Header
-            if (processedAds["1"]) {
-              drawFramedAd(processedAds["1"], leftMargin, 20, bannerAdW, bannerAdH, "ad1", "ADVERTISEMENT");
-            }
-            // Region 5: Footer
-            if (processedAds["5"]) {
-              drawFramedAd(processedAds["5"], leftMargin, pdfHeight - footerHeight + 20, bannerAdW, bannerAdH, "ad5", "ADVERTISEMENT");
+              // Right Top (b)
+              const adB = processedAds[`${prefix}b`];
+              if (adB) drawFramedAd(adB, rightSidebarX, headerHeight + 25, sidebarAdW, sidebarAdH, `ad${prefix}b`);
+
+              // Right Bottom (c)
+              const adC = processedAds[`${prefix}c`];
+              if (adC) drawFramedAd(adC, rightSidebarX, headerHeight + 25 + sidebarAdH + 10, sidebarAdW, sidebarAdH, `ad${prefix}c`);
+
+              // Footer (d) - Positioned at the very bottom with 20pt side margins
+              const adD = processedAds[`${prefix}d`];
+              if (adD) drawFramedAd(adD, 20, pdfHeight - footerHeight + 10, bannerAdW, bannerAdH, `ad${prefix}d`, "ADVERTISEMENT");
+            } else {
+              // Beyond page 4, just show labels
+              pagePdf.setFontSize(7);
+              pagePdf.setTextColor(156, 163, 175);
+              pagePdf.setFont("helvetica", "bold");
+              pagePdf.text("ADVERTISEMENT", leftMargin, 20);
+              pagePdf.text("ADVERTISEMENT", leftMargin, pdfHeight - footerHeight + 20);
             }
           };
 
@@ -439,16 +499,18 @@ export default function App() {
           let position = 0;
 
           // First page
+          let currentPage = 1;
           pdf.addImage(imgData, "JPEG", leftMargin, headerHeight + position, contentWidth, chatImgHeight);
-          drawAds(pdf);
+          drawAds(pdf, currentPage);
           heightLeft -= contentHeight;
 
           // Subsequent pages
           while (heightLeft > 0) {
             position -= contentHeight;
+            currentPage++;
             pdf.addPage();
             pdf.addImage(imgData, "JPEG", leftMargin, headerHeight + position, contentWidth, chatImgHeight);
-            drawAds(pdf);
+            drawAds(pdf, currentPage);
             heightLeft -= contentHeight;
           }
           
@@ -508,9 +570,9 @@ export default function App() {
   };
 
   return (
-    <div className="flex flex-col h-screen bg-gray-50 font-sans">
+    <div className="flex flex-col h-full h-[100dvh] bg-gray-50 font-sans overflow-hidden">
       {/* Header */}
-      <header className="bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between shadow-sm z-10">
+      <header className="bg-white border-b border-gray-200 px-2 py-2 sm:px-4 sm:py-3 flex items-center justify-between shadow-sm z-10">
         <div className="flex items-center gap-2">
           <LotusLogo className="w-8 h-8" />
           <h1 className="text-2xl font-bold text-[#2c4c5b] hidden sm:block tracking-tight">
@@ -562,6 +624,15 @@ export default function App() {
             {isGeneratingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             <span className="hidden sm:inline">{t.summary}</span>
           </button>
+
+          <button 
+            onClick={fetchAds}
+            disabled={isLoadingAds}
+            className="p-2 text-gray-400 hover:text-[#2c4c5b] hover:bg-gray-100 rounded-lg transition-all"
+            title="Refresh regional content"
+          >
+            <Activity className={`w-5 h-5 ${isLoadingAds ? 'animate-pulse text-emerald-500' : ''}`} />
+          </button>
           
           {user ? (
             <div className="flex items-center gap-3">
@@ -608,7 +679,7 @@ export default function App() {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+      <main className="flex-1 overflow-y-auto p-2 sm:p-6">
         <div className="max-w-3xl mx-auto">
           {!user ? (
             <div className="flex flex-col items-center justify-center w-full max-w-4xl mx-auto px-2 sm:px-4 mt-4 sm:mt-8 mb-12">

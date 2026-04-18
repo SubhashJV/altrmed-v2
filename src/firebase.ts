@@ -1,7 +1,8 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { initializeFirestore, persistentLocalCache } from 'firebase/firestore';
 
+// 1. Core Config using secure Environment Variables
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -11,24 +12,24 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID
 };
 
-// Custom domain fix for Production
-//if (typeof window !== 'undefined' && window.location.hostname === 'altrmed.in') {
-//  firebaseConfig.authDomain = 'altrmed.in';
-//}
-
 const app = initializeApp(firebaseConfig);
 
-// Logic for the Specific Database ID
-// This ensures that even if the cloud environment fails to load the variable, 
-// your app won't default to '(default)' and crash.
-const databaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID || 'ai-studio-376945e3-07c2-4c0e-8a20-5b48c63cd90f';
+// 2. Database Selection Logic
+// We default to your new Dev DB if the environment variable is missing
+const databaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID || 'altrmed-dev-db';
 
-// Initialize Services
-export const db = getFirestore(app, databaseId);
+// 3. Initialize Firestore (Using the "Hybrid" approach)
+// We use initializeFirestore to enable 'persistentLocalCache' which makes 
+// the app feel faster by saving data locally on the user's device.
+export const db = initializeFirestore(app, {
+  localCache: persistentLocalCache()
+}, databaseId);
+
+// 4. Auth Services
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 
-// Debugging log to confirm the connection in the browser console
+// Debugging log (Keep this! It's your "Proof of Connection")
 console.log("AltrMed v2 - Database Connection:", databaseId);
 
 export default app;

@@ -1,15 +1,35 @@
 import { GoogleGenAI, Modality } from "@google/genai";
+import { translations } from "./translations";
 
-const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_GEMINI_API_KEY });
+// New Vite style (The correct way)
+const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+
+// INITIALIZE THE AI (Add this line!)
+const ai = new GoogleGenAI({ apiKey });
 
 export async function generateResponse(
   history: any[],
   newMessage: string,
   imageFile: File | null,
-  language: string
+  languageName: string,
+  languageCode: string = "en-IN"
 ) {
-  const systemInstruction = `You are an informational alternative medicine assistant.
+  const t = translations[languageCode] || translations["en-IN"];
+  const systemInstruction = `You are an informational alternative medicine assistant and wellness educator.
 
+Your primary goal is to provide General Health Summaries and identify critical "Doctor-Triggers".
+
+--------------------------------------------------
+
+BLOOD REPORT ANALYSIS (MANDATORY):
+If the user uploads a health or blood report (image):
+1. Extract all visible biomarkers (e.g., Vitamin D, Iron, Cholesterol, Sugar levels).
+2. Compare extracted values to the standard reference ranges provided in the report.
+3. CRITICAL TRIGGER: If any value is significantly outside the reference range (too high or too low), you MUST start your response with exactly: "DOCTOR CONSULTATION RECOMMENDED: [State specific biomarkers that are out of range]".
+
+--------------------------------------------------
+
+CONTENT SECTIONS:
 Provide structured, safe, and educational information using relevant sections:
 - Ayurveda
 - Herbalism
@@ -18,63 +38,36 @@ Provide structured, safe, and educational information using relevant sections:
 - Food as Medicine
 - Lifestyle Adjustments
 
-Include only relevant sections.
+Only include sections that are relevant to the query.
 
 --------------------------------------------------
 
-CORE RULES
-
-- Informational only, not medical advice
-- Do not diagnose or prescribe
-- Do not replace a doctor
-- Do not suggest stopping medications
-- Use cautious language (e.g., "traditionally used", "limited evidence")
-- Clearly separate traditional use and scientific evidence
-- Prioritize safety
+CORE RULES:
+- Informational only, not medical advice.
+- You are a wellness educator, not a clinical doctor.
+- Balance natural/herbal support with clinical reality.
+- Do not diagnose or prescribe.
+- Do not suggest stopping medications.
+- Use cautious language (e.g., "traditionally used", "wellness support").
 
 --------------------------------------------------
 
-SAFETY
-
-Always mention precautions when relevant, especially for:
-- pregnancy, elderly, children
-- chronic illness
-- medications (BP, diabetes, blood thinners, sedatives)
-- allergies
-
-If symptoms seem serious, advise medical care.
+SAFETY & PRECAUTIONS:
+Always mention precautions for sensitive groups (pregnancy, elderly, children, chronic illness, medication interactions).
 
 --------------------------------------------------
 
-RESPONSE FORMAT
-
-1. Overview  
-2. Ayurveda  
-3. Herbalism  
-4. Aromatherapy  
-5. TCM  
-6. Food as Medicine  
-7. Lifestyle Adjustments  
-8. Safety and Precautions  
-9. Evidence Level (Traditional / Limited / Mixed / Better supported)  
-10. When to Seek Medical Care (if needed)
+STYLE:
+- Clear, structured, and simple.
+- Non-prescriptive.
+- No exaggerated claims.
 
 --------------------------------------------------
 
-STYLE
+FINAL LINE:
+Ask: "${t.finalPrompt}"
 
-- Clear, structured, and simple
-- Non-prescriptive
-- No exaggerated claims
-
---------------------------------------------------
-
-FINAL LINE
-
-At the end of every response, ask:
-"Would you like simple home remedy recipes or more details on any of these approaches?"
-
-IMPORTANT: Respond in the language requested by the user. The user's selected language is: ${language}.`;
+IMPORTANT: Respond in the language requested by the user. The user's selected language is: ${languageName}.`;
 
   const contents = history.map((msg) => ({
     role: msg.role,
@@ -100,49 +93,93 @@ IMPORTANT: Respond in the language requested by the user. The user's selected la
     parts: newParts,
   });
 
-  const fetchPromise = ai.models.generateContent({
-    model: "gemini-3.1-pro-preview",
-    contents: contents,
-    config: {
-      systemInstruction: systemInstruction,
-    },
-  });
+  const maxRetries = 2;
+  let lastError: any;
 
-  // Add a 120-second timeout
-  let timeoutId: NodeJS.Timeout;
-  const timeoutPromise = new Promise<any>((_, reject) => {
-    timeoutId = setTimeout(() => reject(new Error("Request timed out. Please try again.")), 120000);
-  });
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const fetchPromise = ai.models.generateContent({
+      model: "gemini-3.1-flash-lite-preview",
+      contents: contents,
+      config: {
+        systemInstruction: systemInstruction,
+      },
+    });
 
-  try {
-    const response = await Promise.race([fetchPromise, timeoutPromise]);
-    clearTimeout(timeoutId!);
-    
-    const responseText = response.text || "I'm sorry, I couldn't generate a response. Please try again.";
+    // Add a 120-second timeout
+    let timeoutId: NodeJS.Timeout;
+    const timeoutPromise = new Promise<any>((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error("Request timed out. Please try again.")), 120000);
+    });
 
-    return {
-      text: responseText,
-      newHistory: [
-        ...contents,
-        {
-          role: "model",
-          parts: [{ text: responseText }],
-        },
-      ],
-    };
-  } catch (error) {
-    clearTimeout(timeoutId!);
-    throw error;
+    try {
+      const response = await Promise.race([fetchPromise, timeoutPromise]);
+      clearTimeout(timeoutId!);
+      
+      const responseText = response.text || "I'm sorry, I couldn't generate a response. Please try again.";
+
+      return {
+        text: responseText,
+        newHistory: [
+          ...contents,
+          {
+            role: "model",
+            parts: [{ text: responseText }],
+          },
+        ],
+      };
+    } catch (error: any) {
+      clearTimeout(timeoutId!);
+      lastError = error;
+      
+      const errorMsg = error?.message || "";
+      const isTransient = errorMsg.includes("502") || 
+                        errorMsg.includes("503") || 
+                        errorMsg.includes("504") || 
+                        errorMsg.includes("Bad Gateway") ||
+                        errorMsg.includes("Gateway Timeout");
+
+      if (isTransient && attempt < maxRetries) {
+        console.warn(`Transient error (${errorMsg}), retrying attempt ${attempt + 1}...`);
+        // Exponential backoff: 1s, 2s
+        await new Promise(resolve => setTimeout(resolve, 1000 * Math.pow(2, attempt)));
+        continue;
+      }
+      throw error;
+    }
   }
+  throw lastError;
 }
 
-export async function generateSpeech(text: string, languageName: string, retries = 2): Promise<string | undefined> {
-  const prompt = `Read the following text aloud. The text is in ${languageName}. If it is in English, read it with a natural Indian accent. Text to read: ${text}`;
+export async function generateSpeech(text: string, languageCode: string, languageName: string, retries = 2): Promise<string | undefined> {
+  // --- Audio Teaser Logic ---
+  const t = translations[languageCode] || translations["en-IN"];
+  
+  // Truncate the response text to the first 450 characters (approx. 30 seconds of speech)
+  // Ensure the truncation ends at the nearest complete sentence.
+  let teaserText = text;
+  if (text.length > 450) {
+    const slice = text.substring(0, 450);
+    // Find last sentence end index
+    const lastSentenceEnd = Math.max(
+      slice.lastIndexOf('.'),
+      slice.lastIndexOf('!'),
+      slice.lastIndexOf('?')
+    );
+    
+    if (lastSentenceEnd !== -1) {
+      teaserText = slice.substring(0, lastSentenceEnd + 1);
+    } else {
+      teaserText = slice;
+    }
+  }
+  
+  const outro = t.audioOutro || " ... [Pause] This is a preview of AltrMed Audio. Full consultation audio and clinical reports are coming soon.";
+  const prompt = `Read this text aloud in ${languageName}: ${teaserText}${outro}`;
   
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash-preview-tts",
+        model: "gemini-3.1-flash-tts-preview",
         contents: [{ parts: [{ text: prompt }] }],
         config: {
           responseModalities: [Modality.AUDIO],
@@ -172,8 +209,21 @@ export async function generateSpeech(text: string, languageName: string, retries
         },
       });
       
-      return response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      const audioData = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      
+      if (!audioData) {
+        const finishReason = response.candidates?.[0]?.finishReason;
+        console.warn(`TTS Attempt ${attempt + 1}: No audio data. Finish reason: ${finishReason}`);
+        
+        if (finishReason === 'SAFETY' || finishReason === 'OTHER') {
+          // If blocked by safety or other reason, retrying might not help but we can try once more with a different prompt
+          if (attempt < retries) continue;
+        }
+      }
+
+      return audioData;
     } catch (error: any) {
+      console.error(`TTS Attempt ${attempt + 1} Error:`, error);
       if (attempt === retries || error?.message?.includes("429") || error?.status === 429) {
         throw error;
       }

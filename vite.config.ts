@@ -4,11 +4,15 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [
-    tailwindcss(), // Tailwind should usually come BEFORE react() in v4
+    tailwindcss(), 
     react(),
   ],
   server: {
     port: 3000,
     host: '0.0.0.0',
+  },
+  // ADD THIS BLOCK:
+  define: {
+    'process.env': {},
   },
 });
