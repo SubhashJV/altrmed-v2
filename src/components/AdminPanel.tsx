@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { User } from "firebase/auth";
-import { doc, setDoc, collection, onSnapshot, deleteDoc, query, limit, orderBy, getDocs } from "firebase/firestore";
+import { doc, setDoc, collection, onSnapshot, deleteDoc, query, limit, orderBy, getDocs, where } from "firebase/firestore";
 import { db, auth } from "../firebase";
 import { Upload, Loader2, CheckCircle2, Trash2, MapPin, Users, LayoutTemplate, Activity, Clock, Target, Download, ShieldAlert, ArrowUpDown, CalendarDays, Filter, BarChart3, ShieldCheck, Search, X } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
@@ -31,8 +31,9 @@ export function AdminPanel({ user, onRefreshAds }: { user: User | null, onRefres
   const [adPinCode, setAdPinCode] = useState("");
   const [manualPinMode, setManualPinMode] = useState(false);
   const [selectedRegion, setSelectedRegion] = useState("1a");
-  const [adFilterPin, setAdFilterPin] = useState("All");
+  const [adFilterPin, setAdFilterPin] = useState("default");
   const [ads, setAds] = useState<any[]>([]);
+  const [isFetchingSubAds, setIsFetchingSubAds] = useState(false);
   const [users, setUsers] = useState<any[]>([]);
   const [adminEmails, setAdminEmails] = useState<any[]>([]);
   const [newAdminEmail, setNewAdminEmail] = useState("");
@@ -45,10 +46,8 @@ export function AdminPanel({ user, onRefreshAds }: { user: User | null, onRefres
   const uploadFormRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Optimization: When admin panel loads, ask parent to fetch ALL ads so we can manage them
-    if (onRefreshAds) {
-      onRefreshAds();
-    }
+    // We no longer trigger a full ads refresh on mount to save reads.
+    // The fetchData below will handle the initial selective load (defaults).
   }, []);
 
   useEffect(() => {
@@ -56,8 +55,9 @@ export function AdminPanel({ user, onRefreshAds }: { user: User | null, onRefres
     // This dramatically reduces daily read-unit consumption
     const fetchData = async () => {
       try {
-        // Fetch ads locally as well to ensure management works immediately if parent hasn't finished
-        const adsSnap = await getDocs(collection(db, "ads"));
+        // Initially fetch only default ads
+        const qDefault = query(collection(db, "ads"), where("pinCode", "==", "default"));
+        const adsSnap = await getDocs(qDefault);
         setAds(adsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
 
         const adminsSnap = await getDocs(collection(db, "admins"));
@@ -92,6 +92,44 @@ export function AdminPanel({ user, onRefreshAds }: { user: User | null, onRefres
       unsubscribeUsers();
     };
   }, []);
+
+  // Effect to handle selective fetching when the filter PIN changes
+  useEffect(() => {
+    const fetchTargetedAds = async () => {
+      const activePinSource = manualPinMode ? adPinCode : adFilterPin;
+      if (!activePinSource || activePinSource === "All") return;
+
+      const standardizedPin = activePinSource === "default" 
+        ? "default"
+        : (activePinSource.length >= 4 
+            ? activePinSource.substring(0, 4).toLowerCase() + "xx"
+            : activePinSource);
+
+      // Don't re-fetch if we already have it in state
+      if (ads.some(a => a.pinCode === standardizedPin)) return;
+
+      setIsFetchingSubAds(true);
+      try {
+        const q = query(collection(db, "ads"), where("pinCode", "==", standardizedPin));
+        const snap = await getDocs(q);
+        const newAds = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        
+        setAds(prev => {
+          // Keep other ads, but replace if we somehow had partials for this pin
+          const others = prev.filter(a => a.pinCode !== standardizedPin);
+          return [...others, ...newAds];
+        });
+      } catch (err) {
+        console.error("Error fetching targeted ads:", err);
+      } finally {
+        setIsFetchingSubAds(false);
+      }
+    };
+
+    if (activeTab === "ads") {
+      fetchTargetedAds();
+    }
+  }, [adFilterPin, adPinCode, manualPinMode, activeTab]);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, overridePin?: string, overrideRegion?: string) => {
     const file = e.target.files?.[0];
@@ -186,19 +224,18 @@ export function AdminPanel({ user, onRefreshAds }: { user: User | null, onRefres
         .map(u => u.pinCode.substring(0, 4).toLowerCase() + "xx")
     )).sort();
 
-    const uniqueAdPrefixes = Array.from(new Set(
-      ads
+    const uniqueAdPrefixes = Array.from(new Set([
+      ...ads
         .filter(ad => ad.pinCode && ad.pinCode.length >= 4 && ad.pinCode !== "default")
-        .map(ad => ad.pinCode.substring(0, 4).toLowerCase() + "xx")
-    )).sort();
+        .map(ad => ad.pinCode.substring(0, 4).toLowerCase() + "xx"),
+      ...Object.keys(regionalInterests)
+    ])).sort();
 
     // Standardized pin prefix for current filter
     const activePinSource = manualPinMode ? adPinCode : adFilterPin;
     const standardizedFilterPin = activePinSource === "default" 
       ? "default"
-      : (activePinSource === "All" && !manualPinMode
-          ? "All" 
-          : (activePinSource.length >= 4 ? activePinSource.substring(0, 4).toLowerCase() + "xx" : activePinSource));
+      : (activePinSource.length >= 4 ? activePinSource.substring(0, 4).toLowerCase() + "xx" : activePinSource);
 
     const filteredUsers = selectedRegionFilter === "All" 
       ? users 
@@ -405,25 +442,24 @@ export function AdminPanel({ user, onRefreshAds }: { user: User | null, onRefres
                             const val = e.target.value;
                             if (val === "custom") {
                               setManualPinMode(true);
-                              setAdFilterPin("All");
+                              setAdFilterPin("default");
                               setAdPinCode("");
                             } else {
                               setManualPinMode(false);
                               setAdFilterPin(val);
-                              setAdPinCode(val === "All" ? "" : val);
+                              setAdPinCode(val === "default" ? "" : val);
                             }
                           }}
                           className="pl-10 pr-4 py-2.5 bg-white border border-gray-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-[#2c4c5b] focus:border-[#2c4c5b] shadow-sm transition-all min-w-[240px]"
                         >
-                          <option value="All">View All Active Ads</option>
-                          <option value="default" className="text-emerald-600 font-bold">Default Ads (Fallback)</option>
+                          <option value="default" className="text-emerald-600 font-bold">Default Ads (Global Fallback)</option>
                           <optgroup label="Regions with Active Users">
                             {analytics.uniqueUserPrefixes.map(prefix => (
                               <option key={prefix} value={prefix}>{prefix}</option>
                             ))}
                           </optgroup>
-                          <optgroup label="Other Ad Regions">
-                            {analytics.uniqueAdPrefixes.filter(p => !analytics.uniqueUserPrefixes.includes(p)).map(prefix => (
+                          <optgroup label="Other Targeting Regions">
+                            {analytics.uniqueAdPrefixes.filter(p => p !== 'default' && !analytics.uniqueUserPrefixes.includes(p)).map(prefix => (
                               <option key={prefix} value={prefix}>{prefix}</option>
                             ))}
                           </optgroup>
@@ -449,7 +485,7 @@ export function AdminPanel({ user, onRefreshAds }: { user: User | null, onRefres
                         <button 
                           onClick={() => {
                             setManualPinMode(false);
-                            setAdFilterPin("All");
+                            setAdFilterPin("default");
                             setAdPinCode("");
                           }}
                           className="p-2.5 bg-gray-100 hover:bg-gray-200 rounded-xl text-gray-500 transition-colors"
@@ -474,7 +510,15 @@ export function AdminPanel({ user, onRefreshAds }: { user: User | null, onRefres
               </div>
             )}
 
-            <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
+            <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm relative">
+              {isFetchingSubAds && (
+                <div className="absolute inset-0 bg-white/60 backdrop-blur-[1px] z-10 flex items-center justify-center">
+                  <div className="flex flex-col items-center gap-2">
+                    <Loader2 className="h-8 w-8 text-[#2c4c5b] animate-spin" />
+                    <span className="text-xs font-bold text-[#2c4c5b]">Fetching region data...</span>
+                  </div>
+                </div>
+              )}
               <table className="min-w-full divide-y divide-gray-200">
                 <thead className="bg-gray-50">
                   <tr>
@@ -486,13 +530,13 @@ export function AdminPanel({ user, onRefreshAds }: { user: User | null, onRefres
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-100">
                   {REGIONS.map((region) => {
-                    const activePrefix = analytics.standardizedFilterPin === "All" ? "" : analytics.standardizedFilterPin;
+                    const activePrefix = analytics.standardizedFilterPin;
                     const adsForRegion = ads.filter(ad => 
                       ad.region === region.id && 
-                      (analytics.standardizedFilterPin === "All" ? true : ad.pinCode === analytics.standardizedFilterPin)
+                      (ad.pinCode === analytics.standardizedFilterPin)
                     );
                     
-                    const isRowDisabled = adFilterPin === "All" && !manualPinMode;
+                    const isRowDisabled = !analytics.standardizedFilterPin;
 
                     return (
                       <tr key={region.id} className="hover:bg-gray-50/50 transition-colors">
