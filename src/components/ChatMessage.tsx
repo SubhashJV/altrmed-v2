@@ -2,7 +2,7 @@ import Markdown from "react-markdown";
 import { User, Volume2, Square, Loader2 } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { generateSpeech } from "../lib/gemini";
-import { LotusLogo } from "../App";
+import { LotusLogo } from "./LotusLogo";
 
 interface ChatMessageProps {
   role: "user" | "model";

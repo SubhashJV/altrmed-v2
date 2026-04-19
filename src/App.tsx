@@ -3,8 +3,9 @@ import { Disclaimer } from "./components/Disclaimer";
 import { ChatMessage } from "./components/ChatMessage";
 import { InputArea } from "./components/InputArea";
 import { AdminPanel } from "./components/AdminPanel";
+import { AboutModal } from "./components/AboutModal";
 import { generateResponse } from "./lib/gemini";
-import { Leaf, Download, Loader2, LogIn, LogOut, Navigation, Lock, Activity } from "lucide-react";
+import { Leaf, Download, Loader2, LogIn, LogOut, Navigation, Lock, Activity, Info } from "lucide-react";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import Markdown from "react-markdown";
@@ -12,16 +13,7 @@ import { auth, googleProvider, db } from "./firebase";
 import { signInWithPopup, signOut, onAuthStateChanged, User } from "firebase/auth";
 import { doc, onSnapshot, collection, setDoc, getDocs, query, where, getDoc, increment } from "firebase/firestore";
 import { translations } from "./lib/translations";
-
-export const LotusLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-  <svg viewBox="0 0 100 100" className={className} style={{ filter: 'drop-shadow(0 4px 3px rgb(0 0 0 / 0.07)) drop-shadow(0 2px 2px rgb(0 0 0 / 0.06))' }}>
-    <path d="M50 95 C 0 85, -10 45, 20 45 C 30 55, 40 75, 50 95 Z" fill="#2e7d32" />
-    <path d="M50 95 C 100 85, 110 45, 80 45 C 70 55, 60 75, 50 95 Z" fill="#4caf50" />
-    <path d="M50 95 C 10 85, 10 35, 35 30 C 40 55, 45 75, 50 95 Z" fill="#66bb6a" />
-    <path d="M50 95 C 90 85, 90 35, 65 30 C 60 55, 55 75, 50 95 Z" fill="#81c784" />
-    <path d="M50 95 C 25 85, 25 25, 50 15 C 75 25, 75 85, 50 95 Z" fill="#a5d6a7" />
-  </svg>
-);
+import { LotusLogo } from "./components/LotusLogo";
 
 const LANGUAGES = [
   { code: "en-IN", name: "English (India)" },
@@ -53,6 +45,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [showAdminPanel, setShowAdminPanel] = useState(false);
+  const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
   const [ads, setAds] = useState<any[]>([]);
   const [userPinCode, setUserPinCode] = useState("");
   const [loadedPins, setLoadedPins] = useState<Set<string>>(new Set());
@@ -627,13 +620,25 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-full h-[100dvh] bg-gray-50 font-sans overflow-hidden">
+      {/* About Modal */}
+      <AboutModal
+        isOpen={isAboutModalOpen}
+        onClose={() => setIsAboutModalOpen(false)}
+      />
+
       {/* Header */}
       <header className="bg-white border-b border-gray-200 px-2 py-2 sm:px-4 sm:py-3 flex items-center justify-between shadow-sm z-10">
         <div className="flex items-center gap-2">
-          <LotusLogo className="w-8 h-8" />
-          <h1 className="text-2xl font-bold text-[#2c4c5b] hidden sm:block tracking-tight">
-            Altr<span className="text-[#4caf50]">Med</span>
-          </h1>
+          <button 
+            onClick={() => setIsAboutModalOpen(true)}
+            className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+            title="About AltrMed"
+          >
+            <LotusLogo className="w-8 h-8" />
+            <h1 className="text-2xl font-bold text-[#2c4c5b] hidden sm:block tracking-tight">
+              Altr<span className="text-[#4caf50]">Med</span>
+            </h1>
+          </button>
         </div>
         
         <div className="flex items-center gap-3">
@@ -903,13 +908,7 @@ export default function App() {
         >
           <div style={{ marginBottom: "16px", borderBottom: "2px solid #e5e7eb", paddingBottom: "12px", overflow: "hidden" }}>
             <div style={{ display: "inline-block", verticalAlign: "middle", width: "32px", height: "32px", marginRight: "8px" }}>
-              <svg viewBox="0 0 100 100" style={{ width: "100%", height: "100%", display: "block" }}>
-                <path d="M50 95 C 0 85, -10 45, 20 45 C 30 55, 40 75, 50 95 Z" fill="#2e7d32" />
-                <path d="M50 95 C 100 85, 110 45, 80 45 C 70 55, 60 75, 50 95 Z" fill="#2e7d32" />
-                <path d="M50 95 C 10 75, 0 25, 35 15 C 45 35, 45 65, 50 95 Z" fill="#4caf50" />
-                <path d="M50 95 C 90 75, 100 25, 65 15 C 55 35, 55 65, 50 95 Z" fill="#4caf50" />
-                <path d="M50 95 C 30 65, 30 10, 50 0 C 70 10, 70 65, 50 95 Z" fill="#81c784" />
-              </svg>
+              <LotusLogo style={{ width: "100%", height: "100%", display: "block" }} />
             </div>
             <h1 style={{ display: "inline-block", verticalAlign: "middle", fontSize: "24px", fontWeight: "bold", color: "#2c4c5b", margin: 0, padding: 0, letterSpacing: "-0.025em", lineHeight: "32px" }}>
               Altr<span style={{ color: "#4caf50" }}>Med</span>
