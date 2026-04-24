@@ -744,34 +744,34 @@ export default function App() {
       <main className="flex-1 overflow-y-auto p-2 sm:p-6">
         <div className="max-w-3xl mx-auto">
           {!user ? (
-            <div className="flex flex-col items-center justify-center w-full max-w-2xl mx-auto py-12 sm:py-24 px-4 relative">
+            <div className="flex flex-col items-center justify-center w-full max-w-2xl mx-auto py-4 sm:py-24 px-4 relative min-h-[calc(100vh-140px)] sm:min-h-0">
               {/* Serene Background Elements */}
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[600px] bg-gradient-to-b from-emerald-50/50 to-transparent -z-10 rounded-full blur-3xl opacity-60" />
+              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[400px] sm:h-[600px] bg-gradient-to-b from-emerald-50/50 to-transparent -z-10 rounded-full blur-3xl opacity-60" />
               
               {/* Hero Section */}
               <motion.div 
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="text-center mb-16 relative"
+                className="text-center mb-6 sm:mb-16 relative"
               >
                 <motion.div 
                   initial={{ scale: 0.8, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
                   transition={{ delay: 0.1, type: "spring", stiffness: 100 }}
-                  className="mb-8 inline-block relative"
+                  className="mb-4 sm:mb-8 inline-block relative"
                 >
                   <div className="absolute inset-0 bg-emerald-200 rounded-full blur-2xl opacity-20 animate-pulse" />
-                  <div className="bg-white p-5 rounded-[2.5rem] shadow-xl border border-emerald-50 relative z-10">
-                    <LotusLogo className="w-16 h-16 sm:w-20 sm:h-20" />
+                  <div className="bg-white p-3 sm:p-5 rounded-[1.5rem] sm:rounded-[2.5rem] shadow-xl border border-emerald-50 relative z-10">
+                    <LotusLogo className="w-12 h-12 sm:w-20 sm:h-20" />
                   </div>
                 </motion.div>
 
-                <h1 className="text-5xl sm:text-7xl font-bold tracking-tight text-[#2c4c5b] mb-6">
+                <h1 className="text-4xl sm:text-7xl font-bold tracking-tight text-[#2c4c5b] mb-2 sm:mb-6">
                   Altr<span className="text-[#4caf50]">Med</span>
                 </h1>
                 
-                <h2 className="text-2xl sm:text-3xl font-medium text-gray-700 leading-tight mb-4 italic px-4">
-                  Discover Natural Healing with <br />
+                <h2 className="text-lg sm:text-3xl font-medium text-gray-700 leading-tight mb-3 sm:mb-4 italic px-4">
+                  Discover Natural Healing with <br className="hidden sm:block" />
                   <span className="text-[#2c4c5b] font-bold not-italic">Your Alternative Medicine Companion</span>
                 </h2>
 
@@ -779,39 +779,38 @@ export default function App() {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ delay: 0.3 }}
-                  className="inline-flex items-center gap-2 bg-[#4caf50]/10 px-4 py-2 rounded-full border border-[#4caf50]/20"
+                  className="inline-flex items-center gap-2 bg-[#4caf50]/10 px-3 py-1.5 rounded-full border border-[#4caf50]/20"
                 >
-                  <span className="text-[#2e7d32] font-bold text-sm">
+                  <span className="text-[#2e7d32] font-bold text-xs sm:text-sm">
                     Confidential Guidance for Your Health & Wellness!
                   </span>
                 </motion.div>
               </motion.div>
 
-              {/* Feature Grid - Soft Minimalism */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 w-full mb-16">
+              {/* Feature Grid - More compact on mobile */}
+              <div className="grid grid-cols-3 sm:grid-cols-3 gap-3 sm:gap-6 w-full mb-8 sm:mb-16">
                 {[
-                  { icon: ShieldCheck, title: "100% Private", desc: "Your health, your data", color: "emerald" },
-                  { icon: Flower2, title: "Holistic Advice", desc: "Mind-body-spirit", color: "blue" },
-                  { icon: Sprout, title: "Natural Remedies", desc: "Earth's wisdom", color: "amber" }
+                  { icon: ShieldCheck, title: "100% Private", color: "emerald" },
+                  { icon: Flower2, title: "Holistic Advice", color: "blue" },
+                  { icon: Sprout, title: "Natural Remedies", color: "amber" }
                 ].map((item, idx) => (
                   <motion.div
                     key={item.title}
-                    initial={{ opacity: 0, y: 20 }}
+                    initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.4 + idx * 0.1 }}
                     whileHover={{ y: -5 }}
-                    className="bg-white/60 backdrop-blur-sm p-6 rounded-3xl border border-white shadow-sm flex flex-col items-center text-center gap-3"
+                    className="bg-white/60 backdrop-blur-sm p-3 sm:p-6 rounded-2xl sm:rounded-3xl border border-white shadow-sm flex flex-col items-center text-center gap-2"
                   >
-                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
+                    <div className={`w-8 h-8 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center ${
                       item.color === 'emerald' ? 'bg-emerald-50 text-emerald-600' :
                       item.color === 'blue' ? 'bg-blue-50 text-blue-600' :
                       'bg-amber-50 text-amber-600'
                     }`}>
-                      <item.icon className="w-6 h-6" />
+                      <item.icon className="w-4 h-4 sm:w-6 sm:h-6" />
                     </div>
                     <div>
-                      <h3 className="font-bold text-[#2c4c5b]">{item.title}</h3>
-                      <p className="text-xs text-gray-500 font-medium">{item.desc}</p>
+                      <h3 className="font-bold text-[#2c4c5b] text-[10px] sm:text-base leading-tight">{item.title}</h3>
                     </div>
                   </motion.div>
                 ))}
@@ -822,18 +821,18 @@ export default function App() {
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: 0.7 }}
-                className="w-full max-w-md"
+                className="w-full max-w-sm"
               >
-                <div className="bg-white p-8 rounded-[3rem] shadow-2xl border border-emerald-50 text-center space-y-8">
-                  <p className="text-gray-500 text-sm sm:text-base leading-relaxed font-medium">
-                    Please log in with your Google account to start a consultation and receive alternative medicine suggestions.
+                <div className="bg-white p-5 sm:p-8 rounded-[2rem] sm:rounded-[3rem] shadow-2xl border border-emerald-50 text-center space-y-4 sm:space-y-8">
+                  <p className="text-gray-500 text-xs sm:text-base leading-relaxed font-medium">
+                    Log in with Google to start your consultation.
                   </p>
 
                   <button
                     onClick={handleLogin}
-                    className="w-full flex items-center justify-center gap-4 bg-[#2c4c5b] hover:bg-[#1a3644] text-white font-black py-4 px-8 rounded-2xl shadow-xl transition-all hover:scale-[1.02] active:scale-[0.98] group"
+                    className="w-full flex items-center justify-center gap-3 bg-[#2c4c5b] hover:bg-[#1a3644] text-white font-bold py-3 sm:py-4 px-6 sm:px-8 rounded-xl sm:rounded-2xl shadow-xl transition-all hover:scale-[1.02] active:scale-[0.98] group text-sm sm:text-base"
                   >
-                    <svg className="w-6 h-6 fill-white group-hover:scale-110 transition-transform" viewBox="0 0 24 24">
+                    <svg className="w-5 h-5 fill-white group-hover:scale-110 transition-transform" viewBox="0 0 24 24">
                       <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
                       <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
                       <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" />
