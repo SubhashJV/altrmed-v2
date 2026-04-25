@@ -126,7 +126,7 @@ export function InputArea({ onSendMessage, isLoading, languageCode }: InputAreaP
   const t = translations[languageCode] || translations["en-IN"];
 
   return (
-    <div className="bg-white border-t border-gray-200 p-4">
+    <div className="bg-white border-t border-gray-200 p-2 sm:p-4">
       {imagePreview && (
         <div className="mb-3 relative inline-block">
           <img src={imagePreview} alt="Preview" className="h-20 rounded-md border border-gray-300" />

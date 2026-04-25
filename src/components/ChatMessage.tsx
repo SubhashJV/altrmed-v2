@@ -2,7 +2,7 @@ import Markdown from "react-markdown";
 import { User, Volume2, Square, Loader2 } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { generateSpeech } from "../lib/gemini";
-import { LotusLogo } from "../App";
+import { LotusLogo } from "./LotusLogo";
 
 interface ChatMessageProps {
   role: "user" | "model";
@@ -56,78 +56,48 @@ export function ChatMessage({ role, text, imageUrl, languageCode }: ChatMessageP
         .replace(/\[(.*?)\]\(.*?\)/g, '$1')
         .replace(/\n/g, ' ');
 
-      // Split text into chunks to stream the audio playback (reduces time to first audio)
-      const rawChunks = plainText.match(/[^.!?\n]+[.!?\n]*/g)?.map(c => c.trim()).filter(Boolean) || [plainText];
-      const chunks: string[] = [];
-      let currentChunk = "";
-      for (const chunk of rawChunks) {
-        currentChunk += (currentChunk ? " " : "") + chunk;
-        // Group sentences together (approx 250 chars) to sound more natural and reduce API calls
-        if (currentChunk.length > 250) {
-          chunks.push(currentChunk);
-          currentChunk = "";
-        }
-      }
-      if (currentChunk) {
-        chunks.push(currentChunk);
-      }
-
       const languageName = languageCode === 'en-IN' ? 'English (Indian Accent)' : languageCode;
       
       const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 24000 });
       audioContextRef.current = audioCtx;
 
-      // Start fetching the first chunk immediately
-      let nextChunkPromise = generateSpeech(chunks[0], languageName);
+      // The backend (gemini.ts) now handles the teaser truncation and outro logic.
+      // We send the full text and it returns the single teaser audio chunk.
+      const base64Audio = await generateSpeech(plainText, languageCode, languageName);
 
-      for (let i = 0; i < chunks.length; i++) {
-        if (stopRequestedRef.current) break;
-
-        const base64Audio = await nextChunkPromise;
-        
-        // Start fetching the next chunk in the background while we process/play the current one
-        if (i + 1 < chunks.length) {
-          nextChunkPromise = generateSpeech(chunks[i + 1], languageName);
-        }
-
-        if (!base64Audio) {
-          console.warn("Received empty audio for chunk:", chunks[i]);
-          continue;
-        }
-        if (stopRequestedRef.current) break;
-
-        const binaryString = atob(base64Audio);
-        const len = binaryString.length;
-        const buffer = audioCtx.createBuffer(1, len / 2, 24000);
-        const channelData = buffer.getChannelData(0);
-        
-        for (let j = 0; j < len / 2; j++) {
-          const byte1 = binaryString.charCodeAt(j * 2);
-          const byte2 = binaryString.charCodeAt(j * 2 + 1);
-          const int16 = (byte2 << 8) | byte1;
-          channelData[j] = int16 >= 0x8000 ? -(0x10000 - int16) / 32768 : int16 / 32768;
-        }
-
-        // Once the first chunk is ready, update UI
-        if (i === 0) {
-          setIsAudioLoading(false);
-          setIsPlaying(true);
-        }
-
-        // Play the chunk and wait for it to finish before moving to the next
-        await new Promise<void>((resolve) => {
-          if (stopRequestedRef.current) {
-            resolve();
-            return;
-          }
-          const source = audioCtx.createBufferSource();
-          sourceNodeRef.current = source;
-          source.buffer = buffer;
-          source.connect(audioCtx.destination);
-          source.onended = () => resolve();
-          source.start();
-        });
+      if (!base64Audio || stopRequestedRef.current) {
+        setIsAudioLoading(false);
+        return;
       }
+
+      const binaryString = atob(base64Audio);
+      const len = binaryString.length;
+      const buffer = audioCtx.createBuffer(1, len / 2, 24000);
+      const channelData = buffer.getChannelData(0);
+      
+      for (let j = 0; j < len / 2; j++) {
+        const byte1 = binaryString.charCodeAt(j * 2);
+        const byte2 = binaryString.charCodeAt(j * 2 + 1);
+        const int16 = (byte2 << 8) | byte1;
+        channelData[j] = int16 >= 0x8000 ? -(0x10000 - int16) / 32768 : int16 / 32768;
+      }
+
+      setIsAudioLoading(false);
+      setIsPlaying(true);
+
+      // Play the single teaser chunk and wait for it to finish
+      await new Promise<void>((resolve) => {
+        if (stopRequestedRef.current) {
+          resolve();
+          return;
+        }
+        const source = audioCtx.createBufferSource();
+        sourceNodeRef.current = source;
+        source.buffer = buffer;
+        source.connect(audioCtx.destination);
+        source.onended = () => resolve();
+        source.start();
+      });
     } catch (error: any) {
       console.error("Error generating or playing speech:", error);
       if (!stopRequestedRef.current) {

@@ -1,27 +1,20 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
+import { motion, AnimatePresence } from "motion/react";
 import { Disclaimer } from "./components/Disclaimer";
 import { ChatMessage } from "./components/ChatMessage";
 import { InputArea } from "./components/InputArea";
 import { AdminPanel } from "./components/AdminPanel";
+import { AboutModal } from "./components/AboutModal";
 import { generateResponse } from "./lib/gemini";
-import { Leaf, Download, Loader2, LogIn, LogOut, Navigation, Lock } from "lucide-react";
+import { Leaf, Download, Loader2, LogIn, LogOut, Navigation, Lock, Flower2, Sparkles, Activity, Info, Sprout, ShieldCheck } from "lucide-react";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import Markdown from "react-markdown";
 import { auth, googleProvider, db } from "./firebase";
-import { signInWithPopup, signOut, onAuthStateChanged, User, signInWithRedirect } from "firebase/auth";
+import { signInWithPopup, signOut, onAuthStateChanged, User } from "firebase/auth";
 import { doc, onSnapshot, collection, setDoc, getDocs, query, where, getDoc, increment } from "firebase/firestore";
 import { translations } from "./lib/translations";
-
-export const LotusLogo = ({ className = "w-8 h-8" }: { className?: string }) => (
-  <svg viewBox="0 0 100 100" className={className} style={{ filter: 'drop-shadow(0 4px 3px rgb(0 0 0 / 0.07)) drop-shadow(0 2px 2px rgb(0 0 0 / 0.06))' }}>
-    <path d="M50 95 C 0 85, -10 45, 20 45 C 30 55, 40 75, 50 95 Z" fill="#2e7d32" />
-    <path d="M50 95 C 100 85, 110 45, 80 45 C 70 55, 60 75, 50 95 Z" fill="#4caf50" />
-    <path d="M50 95 C 10 85, 10 35, 35 30 C 40 55, 45 75, 50 95 Z" fill="#66bb6a" />
-    <path d="M50 95 C 90 85, 90 35, 65 30 C 60 55, 55 75, 50 95 Z" fill="#81c784" />
-    <path d="M50 95 C 25 85, 25 25, 50 15 C 75 25, 75 85, 50 95 Z" fill="#a5d6a7" />
-  </svg>
-);
+import { LotusLogo } from "./components/LotusLogo";
 
 const LANGUAGES = [
   { code: "en-IN", name: "English (India)" },
@@ -44,6 +37,7 @@ function categorizeIntent(text: string): string {
 }
 
 export default function App() {
+  const [isLoadingAds, setIsLoadingAds] = useState(false);
   const [messages, setMessages] = useState<any[]>([]);
   const [history, setHistory] = useState<any[]>([]); 
   const [isLoading, setIsLoading] = useState(false);
@@ -52,8 +46,10 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [showAdminPanel, setShowAdminPanel] = useState(false);
+  const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
   const [ads, setAds] = useState<any[]>([]);
   const [userPinCode, setUserPinCode] = useState("");
+  const [loadedPins, setLoadedPins] = useState<Set<string>>(new Set());
   const [isLocating, setIsLocating] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const summaryContainerRef = useRef<HTMLDivElement>(null);
@@ -65,8 +61,15 @@ export default function App() {
       if (!silent) alert("Geolocation is not supported by your browser");
       return;
     }
-    setIsLocating(true);
+    console.log("Starting geolocation request...");
     
+    // Debug: Check if geolocation is actually allowed by policy
+    if ((document as any).featurePolicy && !(document as any).featurePolicy.allowsFeature('geolocation')) {
+      console.warn("Feature Policy: Geolocation is explicitly DISALLOWED in this document.");
+    }
+
+    setIsLocating(true);
+
     // Add timeout for the fetch request
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000); // 8 second timeout for API
@@ -119,61 +122,172 @@ export default function App() {
     );
   };
 
+  const hasLocatedRef = useRef(false);
+
+  const fetchAds = async (pin?: string) => {
+    const targetPin = pin || "default";
+    
+    // Skip if already loaded in this session except for generic refresh
+    if (pin && loadedPins.has(targetPin)) return;
+
+    setIsLoadingAds(true);
+    try {
+      let adsList: any[] = [];
+      
+      if (pin) {
+        // Fetch specific PIN prefix ads
+        const q = query(collection(db, "ads"), where("pinCode", "==", targetPin));
+        const adsSnap = await getDocs(q);
+        adsList = adsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+        setAds(prev => {
+          const filtered = prev.filter(a => a.pinCode !== targetPin);
+          return [...filtered, ...adsList];
+        });
+        
+        setLoadedPins(prev => {
+          const next = new Set(prev);
+          next.add(targetPin);
+          return next;
+        });
+      } else {
+        // Generic refresh/admin view: fetch ALL ads
+        const collectionRef = collection(db, "ads");
+        const adsSnap = await getDocs(collectionRef);
+        adsList = adsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setAds(adsList);
+        
+        // Mark all pins as loaded to prevent redundant fetches
+        const pins = new Set(adsList.map(a => a.pinCode));
+        setLoadedPins(pins);
+      }
+    } catch (error: any) {
+      if (error?.message?.includes("Quota exceeded")) {
+        console.warn("Firestore Quota reached for the day. Regional ads may not load.");
+      } else {
+        console.error("Error fetching ads:", error);
+      }
+    } finally {
+      setIsLoadingAds(false);
+    }
+  };
+
   useEffect(() => {
     // Automatically try to locate the user on load silently
-    locateUser(true);
+    if (!hasLocatedRef.current) {
+      locateUser(true);
+      hasLocatedRef.current = true;
+    }
+    fetchAds("default");
   }, []);
+
+  // Fetch regional ads when PIN is determined
+  useEffect(() => {
+    if (userPinCode && userPinCode.length >= 4) {
+      const pinPrefix = userPinCode.substring(0, 4).toLowerCase() + "xx";
+      fetchAds(pinPrefix);
+    }
+  }, [userPinCode]);
 
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
-      setIsAdmin(currentUser?.email === "jvsubhash@gmail.com");
       
-      if (currentUser) {
+      if (!currentUser) {
+        setIsAdmin(false);
+        return;
+      }
+
+      if (currentUser.email === "jvsubhash@gmail.com") {
+        setIsAdmin(true);
+      } else if (currentUser.email && currentUser.emailVerified) {
         try {
-          const userRef = doc(db, "users", currentUser.uid);
-          const userSnap = await getDoc(userRef);
-          
-          if (!userSnap.exists()) {
-            await setDoc(userRef, {
-              email: currentUser.email,
-              createdAt: new Date().toISOString(),
-              lastLogin: new Date().toISOString()
-            });
-          } else {
-            await setDoc(userRef, {
-              email: currentUser.email,
-              lastLogin: new Date().toISOString()
-            }, { merge: true });
-          }
+          // Optimization: Check for admin status
+          const adminDoc = await getDoc(doc(db, "admins", currentUser.email));
+          setIsAdmin(adminDoc.exists());
         } catch (error) {
+          console.error("Error checking admin status:", error);
+          setIsAdmin(false);
+        }
+      }
+
+      // Sync user profile once on login
+      try {
+        const userRef = doc(db, "users", currentUser.uid);
+        
+        // Fetch existing profile to restore PIN code
+        const userDoc = await getDoc(userRef);
+        let currentPin = userPinCode;
+        if (userDoc.exists()) {
+          const userData = userDoc.data();
+          if (userData.pinCode && !currentPin) {
+            currentPin = userData.pinCode;
+            setUserPinCode(currentPin);
+            lastSyncedPin.current = currentPin;
+          }
+        }
+
+        // If still no PIN after DB fetch, try one more silent locate as authenticated user
+        if (!currentPin) {
+          locateUser(true);
+        }
+
+        // Update last login
+        await setDoc(userRef, {
+          email: currentUser.email,
+          lastLogin: new Date().toISOString()
+        }, { merge: true });
+      } catch (error: any) {
+        if (error?.message?.includes("Quota exceeded")) {
+          console.warn("Firestore Quota reached. User session data not synced.");
+        } else {
           console.error("Error saving user data:", error);
         }
       }
     });
 
-    const unsubscribeAds = onSnapshot(collection(db, "ads"), (snapshot) => {
-      const adsList = snapshot.docs.map(doc => doc.data());
-      setAds(adsList);
-    }, (error) => {
-      console.error("Error fetching ads:", error);
-    });
-
     return () => {
       unsubscribeAuth();
-      unsubscribeAds();
     };
   }, []);
 
   // Sync PIN code to user profile for analytics
+  const lastSyncedPin = useRef<string>("");
   useEffect(() => {
-    if (user && userPinCode) {
+    if (user && userPinCode && userPinCode !== lastSyncedPin.current) {
       setDoc(doc(db, "users", user.uid), {
         pinCode: userPinCode,
         lastActive: new Date().toISOString()
-      }, { merge: true }).catch(console.error);
+      }, { merge: true })
+      .then(() => {
+        lastSyncedPin.current = userPinCode;
+      })
+      .catch((err: any) => {
+        if (err?.message?.includes("Quota exceeded")) {
+           // Silently ignore quota errors for background sync
+           console.warn("Quota reached; PIN not synced.");
+        } else {
+           console.error(err);
+        }
+      });
     }
   }, [user, userPinCode]);
+
+  const relevantAds = useMemo(() => {
+    // If no pin code at all, we could still show default ads
+    if (!userPinCode || userPinCode.length < 4) {
+      return ads.filter(ad => ad.pinCode === "default");
+    }
+    
+    const prefix = userPinCode.substring(0, 4).toLowerCase();
+    const locationAds = ads.filter(ad => ad.pinCode && ad.pinCode.toLowerCase().startsWith(prefix));
+    
+    // If we have specific ads for this PIN, use them
+    if (locationAds.length > 0) return locationAds;
+    
+    // Otherwise, fall back to default ads
+    return ads.filter(ad => ad.pinCode === "default");
+  }, [ads, userPinCode]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -206,7 +320,7 @@ export default function App() {
         setDoc(intentRef, { [category]: increment(1) }, { merge: true }).catch(err => console.error("Intent tracking error:", err));
       }
 
-      const response = await generateResponse(history, text, image, langName);
+      const response = await generateResponse(history, text, image, langName, language);
       
       setHistory(response.newHistory);
       setMessages((prev) => [
@@ -216,14 +330,21 @@ export default function App() {
     } catch (error: any) {
       console.error("Error generating response:", error);
       let errorMessage = "I'm sorry, I encountered an error processing your request. Please try again.";
-      if (error?.message?.includes("429") || error?.message?.includes("RESOURCE_EXHAUSTED") || error?.status === 429) {
+      
+      const errorStr = typeof error === 'string' ? error : (error?.message || "");
+      
+      if (errorStr.includes("429") || errorStr.includes("RESOURCE_EXHAUSTED") || error?.status === 429) {
         errorMessage = "API quota exceeded. Please try again later or check your Gemini API billing details.";
-      } else if (error?.message?.includes("timed out")) {
+      } else if (errorStr.includes("timed out")) {
         errorMessage = "The request timed out. The server might be busy. Please try again.";
-      } else if (error?.message) {
-        // Optionally include the actual error message for debugging
-        errorMessage = `Error: ${error.message}. Please try again.`;
+      } else if (errorStr.includes("502") || errorStr.includes("Bad Gateway") || errorStr.includes("<html>")) {
+        errorMessage = "The server is temporarily busy (Gateway Error). Please try sending your message again in a moment.";
+      } else if (errorStr) {
+        // Optionally include the actual error message for debugging, but truncate if it looks like HTML
+        const cleanMsg = errorStr.includes("<html>") ? "Gateway Error" : errorStr;
+        errorMessage = `Error: ${cleanMsg}. Please try again.`;
       }
+      
       setMessages((prev) => [
         ...prev,
         { role: "model", text: errorMessage },
@@ -238,37 +359,8 @@ export default function App() {
     
     setIsGeneratingPdf(true);
     try {
-      // Use the locally synced ads state instead of fetching from Firestore
-      let targetAds = ads.filter(ad => ad.pinCode === userPinCode.trim());
-
-      // If no exact match or no pin code provided, find the closest pin code or just use any available ads
-      if (targetAds.length === 0 && ads.length > 0) {
-        if (userPinCode.trim()) {
-          const userPinNum = parseInt(userPinCode.trim(), 10);
-          if (!isNaN(userPinNum)) {
-            let closestPin = ads[0].pinCode;
-            let minDiff = Math.abs(parseInt(closestPin, 10) - userPinNum);
-            
-            for (const ad of ads) {
-              const adPinNum = parseInt(ad.pinCode, 10);
-              if (!isNaN(adPinNum)) {
-                const diff = Math.abs(adPinNum - userPinNum);
-                if (diff < minDiff) {
-                  minDiff = diff;
-                  closestPin = ad.pinCode;
-                }
-              }
-            }
-            targetAds = ads.filter(ad => ad.pinCode === closestPin);
-          } else {
-            // If pin code is not a number, just use the first available pin code's ads
-            targetAds = ads.filter(ad => ad.pinCode === ads[0].pinCode);
-          }
-        } else {
-          // If no pin code provided, just use the first available pin code's ads
-          targetAds = ads.filter(ad => ad.pinCode === ads[0].pinCode);
-        }
-      }
+      // Use the already filtered relevantAds which handle prefix normalization
+      const targetAds = [...relevantAds];
 
       // Wait for React to render the hidden div
       setTimeout(async () => {
@@ -293,9 +385,9 @@ export default function App() {
           const contentHeight = pdfHeight - headerHeight - footerHeight;
           
           const sidebarAdW = rightSidebarWidth;
-          const sidebarAdH = (contentHeight - 40) / 3 - 15;
-          const bannerAdW = contentWidth;
-          const bannerAdH = headerHeight - 30;
+          const sidebarAdH = (contentHeight - 20) / 2 - 10; 
+          const bannerAdW = pdfWidth - 40; // Full width (20pt margins)
+          const bannerAdH = headerHeight - 15; // Increased height to fill top/bottom areas
 
           // Helper to fit image to exact container ratio without stretching
           const fitImageToRatio = (base64: string, targetW: number, targetH: number): Promise<string> => {
@@ -352,28 +444,41 @@ export default function App() {
             if (!ad.region) return;
             let targetW = sidebarAdW - 4; // -4 for frame padding
             let targetH = sidebarAdH - 4;
-            if (ad.region === "1") { targetW = bannerAdW - 4; targetH = bannerAdH - 4; }
-            if (ad.region === "5") { targetW = bannerAdW - 4; targetH = bannerAdH - 4; }
+            // a and d are banners (header/footer)
+            if (ad.region.endsWith('a') || ad.region.endsWith('d')) { 
+              targetW = bannerAdW - 4; 
+              targetH = bannerAdH - 4; 
+            }
             processedAds[ad.region] = await fitImageToRatio(ad.imageBase64, targetW, targetH);
           }));
 
-          const drawAds = (pagePdf: any) => {
-            // 1. Clear header, footer, and right margin with white to cover any overflowing content
-            pagePdf.setFillColor(255, 255, 255);
+          const drawAds = (pagePdf: any, pageNum: number) => {
+            // 1. Draw Elegant Shaded Backgrounds for Ad Areas
+            pagePdf.setFillColor(249, 250, 251); // Very light gray
+            
+            // Header Shading
             pagePdf.rect(0, 0, pdfWidth, headerHeight, 'F');
+            
+            // Footer Shading
             pagePdf.rect(0, pdfHeight - footerHeight, pdfWidth, footerHeight, 'F');
+            
+            // Sidebar Shading
             pagePdf.rect(rightSidebarX - 10, 0, pdfWidth - rightSidebarX + 10, pdfHeight, 'F');
 
-            // 2. Draw Elegant Sidebar Background
-            pagePdf.setFillColor(249, 250, 251); // Very light gray
-            pagePdf.rect(rightSidebarX - 10, headerHeight, pdfWidth - rightSidebarX + 10, contentHeight, 'F');
-            
-            // 3. Draw Separator Line
+            // 2. Draw Separator Lines (Mirror squared C shape boundary)
             pagePdf.setDrawColor(229, 231, 235); // gray-200
             pagePdf.setLineWidth(1);
+            
+            // Vertical boundary line (only between header and footer)
             pagePdf.line(rightSidebarX - 10, headerHeight, rightSidebarX - 10, pdfHeight - footerHeight);
+            
+            // Horizontal header boundary line (stops at sidebar)
+            pagePdf.line(0, headerHeight, rightSidebarX - 10, headerHeight);
+            
+            // Horizontal footer boundary line (stops at sidebar)
+            pagePdf.line(0, pdfHeight - footerHeight, rightSidebarX - 10, pdfHeight - footerHeight);
 
-            // 4. Sidebar Header Text
+            // 3. Sidebar Header Text
             pagePdf.setFontSize(8);
             pagePdf.setTextColor(156, 163, 175); // gray-400
             pagePdf.setFont("helvetica", "bold");
@@ -399,26 +504,31 @@ export default function App() {
               }
             };
 
-            // Region 2: Right Top
-            if (processedAds["2"]) {
-              drawFramedAd(processedAds["2"], rightSidebarX, headerHeight + 25, sidebarAdW, sidebarAdH, "ad2");
-            }
-            // Region 3: Right Middle
-            if (processedAds["3"]) {
-              drawFramedAd(processedAds["3"], rightSidebarX, headerHeight + 25 + sidebarAdH + 15, sidebarAdW, sidebarAdH, "ad3");
-            }
-            // Region 4: Right Bottom
-            if (processedAds["4"]) {
-              drawFramedAd(processedAds["4"], rightSidebarX, headerHeight + 25 + (sidebarAdH + 15) * 2, sidebarAdW, sidebarAdH, "ad4");
-            }
+            if (pageNum <= 4) {
+              const prefix = pageNum.toString();
+              
+              // Header (a) - Positioned at the very top with 20pt side margins
+              const adA = processedAds[`${prefix}a`];
+              if (adA) drawFramedAd(adA, 20, 10, bannerAdW, bannerAdH, `ad${prefix}a`, "ADVERTISEMENT");
 
-            // Region 1: Header
-            if (processedAds["1"]) {
-              drawFramedAd(processedAds["1"], leftMargin, 20, bannerAdW, bannerAdH, "ad1", "ADVERTISEMENT");
-            }
-            // Region 5: Footer
-            if (processedAds["5"]) {
-              drawFramedAd(processedAds["5"], leftMargin, pdfHeight - footerHeight + 20, bannerAdW, bannerAdH, "ad5", "ADVERTISEMENT");
+              // Right Top (b)
+              const adB = processedAds[`${prefix}b`];
+              if (adB) drawFramedAd(adB, rightSidebarX, headerHeight + 25, sidebarAdW, sidebarAdH, `ad${prefix}b`);
+
+              // Right Bottom (c)
+              const adC = processedAds[`${prefix}c`];
+              if (adC) drawFramedAd(adC, rightSidebarX, headerHeight + 25 + sidebarAdH + 10, sidebarAdW, sidebarAdH, `ad${prefix}c`);
+
+              // Footer (d) - Positioned at the very bottom with 20pt side margins
+              const adD = processedAds[`${prefix}d`];
+              if (adD) drawFramedAd(adD, 20, pdfHeight - footerHeight + 10, bannerAdW, bannerAdH, `ad${prefix}d`, "ADVERTISEMENT");
+            } else {
+              // Beyond page 4, just show labels
+              pagePdf.setFontSize(7);
+              pagePdf.setTextColor(156, 163, 175);
+              pagePdf.setFont("helvetica", "bold");
+              pagePdf.text("ADVERTISEMENT", leftMargin, 20);
+              pagePdf.text("ADVERTISEMENT", leftMargin, pdfHeight - footerHeight + 20);
             }
           };
 
@@ -439,16 +549,18 @@ export default function App() {
           let position = 0;
 
           // First page
+          let currentPage = 1;
           pdf.addImage(imgData, "JPEG", leftMargin, headerHeight + position, contentWidth, chatImgHeight);
-          drawAds(pdf);
+          drawAds(pdf, currentPage);
           heightLeft -= contentHeight;
 
           // Subsequent pages
           while (heightLeft > 0) {
             position -= contentHeight;
+            currentPage++;
             pdf.addPage();
             pdf.addImage(imgData, "JPEG", leftMargin, headerHeight + position, contentWidth, chatImgHeight);
-            drawAds(pdf);
+            drawAds(pdf, currentPage);
             heightLeft -= contentHeight;
           }
           
@@ -508,14 +620,26 @@ export default function App() {
   };
 
   return (
-    <div className="flex flex-col h-screen bg-gray-50 font-sans">
+    <div className="flex flex-col h-full h-[100dvh] bg-gray-50 font-sans overflow-hidden">
+      {/* About Modal */}
+      <AboutModal
+        isOpen={isAboutModalOpen}
+        onClose={() => setIsAboutModalOpen(false)}
+      />
+
       {/* Header */}
-      <header className="bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between shadow-sm z-10">
+      <header className="bg-white border-b border-gray-200 px-2 py-2 sm:px-4 sm:py-3 flex items-center justify-between shadow-sm z-10">
         <div className="flex items-center gap-2">
-          <LotusLogo className="w-8 h-8" />
-          <h1 className="text-2xl font-bold text-[#2c4c5b] hidden sm:block tracking-tight">
-            Altr<span className="text-[#4caf50]">Med</span>
-          </h1>
+          <button 
+            onClick={() => setIsAboutModalOpen(true)}
+            className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+            title="About AltrMed"
+          >
+            <LotusLogo className="w-8 h-8" />
+            <h1 className="text-2xl font-bold text-[#2c4c5b] hidden sm:block tracking-tight">
+              Altr<span className="text-[#4caf50]">Med</span>
+            </h1>
+          </button>
         </div>
         
         <div className="flex items-center gap-3">
@@ -561,6 +685,15 @@ export default function App() {
           >
             {isGeneratingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             <span className="hidden sm:inline">{t.summary}</span>
+          </button>
+
+          <button 
+            onClick={() => fetchAds()}
+            disabled={isLoadingAds}
+            className="p-2 text-gray-400 hover:text-[#2c4c5b] hover:bg-gray-100 rounded-lg transition-all"
+            title="Refresh regional content"
+          >
+            <Activity className={`w-5 h-5 ${isLoadingAds ? 'animate-pulse text-emerald-500' : ''}`} />
           </button>
           
           {user ? (
@@ -608,105 +741,113 @@ export default function App() {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+      <main className="flex-1 overflow-y-auto p-2 sm:p-6">
         <div className="max-w-3xl mx-auto">
           {!user ? (
-            <div className="flex flex-col items-center justify-center w-full max-w-4xl mx-auto px-2 sm:px-4 mt-4 sm:mt-8 mb-12">
-              {/* Sky Banner */}
-              <div className="w-full bg-gradient-to-b from-[#4a90e2] to-[#87cefa] rounded-t-3xl p-8 sm:p-12 text-center relative overflow-hidden shadow-lg">
-                {/* Clouds overlay */}
-                <div className="absolute inset-0 opacity-40 bg-[radial-gradient(circle_at_20%_30%,rgba(255,255,255,0.8)_0%,transparent_50%),radial-gradient(circle_at_80%_70%,rgba(255,255,255,0.8)_0%,transparent_50%)]"></div>
-                
-                <div className="relative z-10 flex flex-col items-center">
-                  <h2 className="text-white text-xl sm:text-2xl md:text-3xl font-medium mb-4 sm:mb-6 drop-shadow-md italic">
-                    Discover Natural Healing with
-                  </h2>
-                  <div className="flex items-center justify-center gap-3 sm:gap-5 mb-4 sm:mb-6">
-                    {/* Lotus Logo */}
-                    <svg viewBox="0 0 100 100" className="w-16 h-16 sm:w-24 sm:h-24 drop-shadow-lg">
-                      <path d="M50 95 C 0 85, -10 45, 20 45 C 30 55, 40 75, 50 95 Z" fill="#2e7d32" />
-                      <path d="M50 95 C 100 85, 110 45, 80 45 C 70 55, 60 75, 50 95 Z" fill="#4caf50" />
-                      <path d="M50 95 C 10 85, 10 35, 35 30 C 40 55, 45 75, 50 95 Z" fill="#66bb6a" />
-                      <path d="M50 95 C 90 85, 90 35, 65 30 C 60 55, 55 75, 50 95 Z" fill="#81c784" />
-                      <path d="M50 95 C 25 85, 25 25, 50 15 C 75 25, 75 85, 50 95 Z" fill="#a5d6a7" />
-                    </svg>
-                    <h1 className="text-5xl sm:text-7xl font-bold text-white drop-shadow-lg tracking-tight">
-                      Altr<span className="text-emerald-100">Med</span>
-                    </h1>
+            <div className="flex flex-col items-center justify-center w-full max-w-2xl mx-auto py-4 sm:py-24 px-4 relative min-h-[calc(100vh-140px)] sm:min-h-0">
+              {/* Serene Background Elements */}
+              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[400px] sm:h-[600px] bg-gradient-to-b from-emerald-50/50 to-transparent -z-10 rounded-full blur-3xl opacity-60" />
+              
+              {/* Hero Section */}
+              <motion.div 
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="text-center mb-6 sm:mb-16 relative"
+              >
+                <motion.div 
+                  initial={{ scale: 0.8, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ delay: 0.1, type: "spring", stiffness: 100 }}
+                  className="mb-4 sm:mb-8 inline-block relative"
+                >
+                  <div className="absolute inset-0 bg-emerald-200 rounded-full blur-2xl opacity-20 animate-pulse" />
+                  <div className="bg-white p-3 sm:p-5 rounded-[1.5rem] sm:rounded-[2.5rem] shadow-xl border border-emerald-50 relative z-10">
+                    <LotusLogo className="w-12 h-12 sm:w-20 sm:h-20" />
                   </div>
-                  <p className="text-white text-lg sm:text-2xl font-medium drop-shadow-md italic">
-                    Your Alternative Medicine Companion
+                </motion.div>
+
+                <h1 className="text-4xl sm:text-7xl font-bold tracking-tight text-[#2c4c5b] mb-2 sm:mb-6">
+                  Altr<span className="text-[#4caf50]">Med</span>
+                </h1>
+                
+                <h2 className="text-lg sm:text-3xl font-medium text-gray-700 leading-tight mb-3 sm:mb-4 italic px-4">
+                  Discover Natural Healing with <br className="hidden sm:block" />
+                  <span className="text-[#2c4c5b] font-bold not-italic">Your Alternative Medicine Companion</span>
+                </h2>
+
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 0.3 }}
+                  className="inline-flex items-center gap-2 bg-[#4caf50]/10 px-3 py-1.5 rounded-full border border-[#4caf50]/20"
+                >
+                  <span className="text-[#2e7d32] font-bold text-xs sm:text-sm">
+                    Confidential Guidance for Your Health & Wellness!
+                  </span>
+                </motion.div>
+              </motion.div>
+
+              {/* Feature Grid - More compact on mobile */}
+              <div className="grid grid-cols-3 sm:grid-cols-3 gap-3 sm:gap-6 w-full mb-8 sm:mb-16">
+                {[
+                  { icon: ShieldCheck, title: "100% Private", color: "emerald" },
+                  { icon: Flower2, title: "Holistic Advice", color: "blue" },
+                  { icon: Sprout, title: "Natural Remedies", color: "amber" }
+                ].map((item, idx) => (
+                  <motion.div
+                    key={item.title}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.4 + idx * 0.1 }}
+                    whileHover={{ y: -5 }}
+                    className="bg-white/60 backdrop-blur-sm p-3 sm:p-6 rounded-2xl sm:rounded-3xl border border-white shadow-sm flex flex-col items-center text-center gap-2"
+                  >
+                    <div className={`w-8 h-8 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center ${
+                      item.color === 'emerald' ? 'bg-emerald-50 text-emerald-600' :
+                      item.color === 'blue' ? 'bg-blue-50 text-blue-600' :
+                      'bg-amber-50 text-amber-600'
+                    }`}>
+                      <item.icon className="w-4 h-4 sm:w-6 sm:h-6" />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-[#2c4c5b] text-[10px] sm:text-base leading-tight">{item.title}</h3>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+
+              {/* Serene Login CTA */}
+              <motion.div 
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: 0.7 }}
+                className="w-full max-w-sm"
+              >
+                <div className="bg-white p-5 sm:p-8 rounded-[2rem] sm:rounded-[3rem] shadow-2xl border border-emerald-50 text-center space-y-4 sm:space-y-8">
+                  <p className="text-gray-500 text-xs sm:text-base leading-relaxed font-medium">
+                    Log in with Google to start your consultation.
                   </p>
-                </div>
-              </div>
 
-              {/* Earthy Banner */}
-              <div className="w-full bg-[#fdfbf7] border-x border-b border-[#e5e0d8] rounded-b-3xl p-8 sm:p-10 text-center relative shadow-lg">
-                {/* Texture overlay */}
-                <div className="absolute inset-0 opacity-[0.03] bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0IiBoZWlnaHQ9IjQiPgo8cmVjdCB3aWR0aD0iNCIgaGVpZ2h0PSI0IiBmaWxsPSIjZmZmIi8+CjxyZWN0IHdpZHRoPSIxIiBoZWlnaHQ9IjEiIGZpbGw9IiMwMDAiLz4KPC9zdmc+')] rounded-b-3xl"></div>
-                
-                <div className="relative z-10">
-                  <h3 className="text-[#2c4c5b] text-xl sm:text-2xl md:text-3xl font-bold mb-8 sm:mb-10 italic">
-                    Confidential Guidance for <span className="text-[#1a3644]">Your Health & Wellness!</span>
-                  </h3>
-                  
-                  <div className="flex flex-col sm:flex-row justify-center items-center gap-8 sm:gap-12 md:gap-16 mb-10">
-                    {/* Feature 1 */}
-                    <div className="flex flex-col items-center">
-                      <div className="bg-[#2c4c5b] p-4 rounded-2xl mb-4 shadow-md transform transition-transform hover:scale-105">
-                        <Lock className="w-10 h-10 text-white" />
-                      </div>
-                      <span className="text-[#2c4c5b] font-bold text-lg sm:text-xl">100% Private</span>
-                    </div>
-                    
-                    {/* Divider */}
-                    <div className="hidden sm:block w-px h-20 bg-[#d1c8b8]"></div>
-                    
-                    {/* Feature 2 */}
-                    <div className="flex flex-col items-center">
-                      <div className="bg-[#2c4c5b] p-4 rounded-2xl mb-4 shadow-md transform transition-transform hover:scale-105">
-                        <svg viewBox="0 0 24 24" className="w-10 h-10 text-white" fill="currentColor">
-                          <circle cx="12" cy="6" r="2.5" />
-                          <path d="M12 10c-2.5 0-4.5 1.5-5.5 3.5l-2 4.5c-.5 1.5 1 2.5 2 1.5l2.5-2.5 1.5 3.5h3l1.5-3.5 2.5 2.5c1 1 2.5 0 2-1.5l-2-4.5c-1-2-3-3.5-5.5-3.5z" />
-                        </svg>
-                      </div>
-                      <span className="text-[#2c4c5b] font-bold text-lg sm:text-xl">Holistic Advice</span>
-                    </div>
-                    
-                    {/* Divider */}
-                    <div className="hidden sm:block w-px h-20 bg-[#d1c8b8]"></div>
-                    
-                    {/* Feature 3 */}
-                    <div className="flex flex-col items-center">
-                      <div className="bg-transparent mb-4 relative h-16 w-16 transform transition-transform hover:scale-105">
-                        <svg viewBox="0 0 64 64" className="w-full h-full drop-shadow-md">
-                          <path d="M32 32 C 32 32, 16 10, 6 10 C 6 20, 32 32, 32 32 Z" fill="#4ade80" />
-                          <path d="M32 32 C 32 32, 48 4, 58 4 C 58 14, 32 32, 32 32 Z" fill="#22c55e" />
-                          <rect x="24" y="24" width="24" height="12" rx="6" transform="rotate(45 24 24)" fill="#2c4c5b" />
-                          <path d="M 32.48 32.48 A 6 6 0 0 1 24 24 L 28.24 19.76 A 6 6 0 0 1 36.72 28.24 Z" fill="#86efac" />
-                        </svg>
-                      </div>
-                      <span className="text-[#2c4c5b] font-bold text-lg sm:text-xl">Natural Remedies</span>
-                    </div>
-                  </div>
-
-                  <div className="pt-6 border-t border-[#e5e0d8] flex flex-col items-center">
-                    <p className="text-gray-600 mb-6 max-w-lg mx-auto">
-                      {t.loginPrompt}
-                    </p>
-                    <button
-                      onClick={handleLogin}
-                      className="flex items-center gap-2 bg-[#2c4c5b] text-white hover:bg-[#1a3644] px-8 py-4 rounded-xl text-lg font-bold transition-all shadow-md hover:shadow-lg transform hover:-translate-y-1"
-                    >
-                      <LogIn className="h-6 w-6" />
-                      {t.signIn}
-                    </button>
-                  </div>
+                  <button
+                    onClick={handleLogin}
+                    className="w-full flex items-center justify-center gap-3 bg-[#2c4c5b] hover:bg-[#1a3644] text-white font-bold py-3 sm:py-4 px-6 sm:px-8 rounded-xl sm:rounded-2xl shadow-xl transition-all hover:scale-[1.02] active:scale-[0.98] group text-sm sm:text-base"
+                  >
+                    <svg className="w-5 h-5 fill-white group-hover:scale-110 transition-transform" viewBox="0 0 24 24">
+                      <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                      <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                      <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" />
+                      <path d="M12 5.38c1.62 0 3.06.56 4.21 1.66l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+                    </svg>
+                    Continue with Google
+                  </button>
                 </div>
-              </div>
+              </motion.div>
             </div>
           ) : showAdminPanel && isAdmin ? (
-            <AdminPanel />
+            <AdminPanel 
+              user={user} 
+              onRefreshAds={() => fetchAds()} 
+            />
           ) : (
             <>
               <Disclaimer languageCode={language} />
@@ -773,13 +914,7 @@ export default function App() {
         >
           <div style={{ marginBottom: "16px", borderBottom: "2px solid #e5e7eb", paddingBottom: "12px", overflow: "hidden" }}>
             <div style={{ display: "inline-block", verticalAlign: "middle", width: "32px", height: "32px", marginRight: "8px" }}>
-              <svg viewBox="0 0 100 100" style={{ width: "100%", height: "100%", display: "block" }}>
-                <path d="M50 95 C 0 85, -10 45, 20 45 C 30 55, 40 75, 50 95 Z" fill="#2e7d32" />
-                <path d="M50 95 C 100 85, 110 45, 80 45 C 70 55, 60 75, 50 95 Z" fill="#2e7d32" />
-                <path d="M50 95 C 10 75, 0 25, 35 15 C 45 35, 45 65, 50 95 Z" fill="#4caf50" />
-                <path d="M50 95 C 90 75, 100 25, 65 15 C 55 35, 55 65, 50 95 Z" fill="#4caf50" />
-                <path d="M50 95 C 30 65, 30 10, 50 0 C 70 10, 70 65, 50 95 Z" fill="#81c784" />
-              </svg>
+              <LotusLogo style={{ width: "100%", height: "100%", display: "block" }} />
             </div>
             <h1 style={{ display: "inline-block", verticalAlign: "middle", fontSize: "24px", fontWeight: "bold", color: "#2c4c5b", margin: 0, padding: 0, letterSpacing: "-0.025em", lineHeight: "32px" }}>
               Altr<span style={{ color: "#4caf50" }}>Med</span>
