@@ -45,6 +45,7 @@ export default function App() {
   const [language, setLanguage] = useState(LANGUAGES[0].code);
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
   const [ads, setAds] = useState<any[]>([]);
@@ -603,12 +604,20 @@ export default function App() {
     }
   };
 
-  const handleLogin = async () => {
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (error) {
+  const handleLogin = () => {
+    setLoginError(null);
+    signInWithPopup(auth, googleProvider).catch((error: any) => {
       console.error("Login error:", error);
-    }
+      if (error.code === 'auth/popup-blocked') {
+        setLoginError("Sign-in popup was blocked by your browser. Please allow popups for this site and try again.");
+      } else if (error.code === 'auth/popup-closed-by-user') {
+        setLoginError(null);
+      } else if (error.code === 'auth/cancelled-popup-request') {
+        setLoginError(null);
+      } else {
+        setLoginError("An error occurred during sign-in. Please try again.");
+      }
+    });
   };
 
   const handleLogout = async () => {
@@ -628,39 +637,38 @@ export default function App() {
       />
 
       {/* Header */}
-      <header className="bg-white border-b border-gray-200 px-2 py-2 sm:px-4 sm:py-3 flex items-center justify-between shadow-sm z-10">
-        <div className="flex items-center gap-2">
+      <header className="bg-white border-b border-gray-200 px-1 py-1.5 sm:px-4 sm:py-3 flex items-center justify-between shadow-sm z-20 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <button 
             onClick={() => setIsAboutModalOpen(true)}
-            className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+            className="flex items-center gap-1 sm:gap-2 hover:opacity-80 transition-opacity"
             title="About AltrMed"
           >
-            <LotusLogo className="w-8 h-8" />
-            <h1 className="text-2xl font-bold text-[#2c4c5b] hidden sm:block tracking-tight">
+            <LotusLogo className="w-6 h-6 sm:w-8 sm:h-8" />
+            <h1 className="text-xl sm:text-2xl font-bold text-[#2c4c5b] hidden md:block tracking-tight">
               Altr<span className="text-[#4caf50]">Med</span>
             </h1>
           </button>
         </div>
         
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 relative">
-            <span className="hidden md:inline text-sm text-gray-500 font-medium">{t.location}</span>
+        <div className="flex items-center gap-1 sm:gap-3 overflow-x-auto no-scrollbar ml-2 py-0.5">
+          <div className="flex items-center gap-1 shrink-0">
             <div className="relative flex items-center">
               <input
                 type="text"
-                placeholder={t.pinCode}
+                placeholder="PIN"
                 value={userPinCode}
                 onChange={(e) => setUserPinCode(e.target.value)}
-                className="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-[#2c4c5b] focus:border-[#2c4c5b] block p-2 w-20 md:w-28 pr-8"
-                title="Enter your PIN code for local offers in your summary"
+                className="bg-gray-50 border border-gray-300 text-gray-900 text-[10px] sm:text-xs rounded-lg focus:ring-[#2c4c5b] focus:border-[#2c4c5b] block p-1 w-12 sm:w-24 pr-4"
+                title="PIN code"
               />
               <button
                 onClick={() => locateUser(false)}
                 disabled={isLocating}
-                className="absolute right-2 text-gray-400 hover:text-[#2c4c5b] transition-colors"
+                className="absolute right-1 text-gray-400 hover:text-[#2c4c5b] transition-colors"
                 title="Locate me"
               >
-                {isLocating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Navigation className="h-4 w-4" />}
+                {isLocating ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Navigation className="h-2.5 w-2.5" />}
               </button>
             </div>
           </div>
@@ -668,7 +676,7 @@ export default function App() {
           <select
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
-            className="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-[#2c4c5b] focus:border-[#2c4c5b] block p-2"
+            className="bg-gray-50 border border-gray-300 text-gray-900 text-[10px] sm:text-xs rounded-lg focus:ring-[#2c4c5b] focus:border-[#2c4c5b] block p-1 shrink-0"
           >
             {LANGUAGES.map((lang) => (
               <option key={lang.code} value={lang.code}>
@@ -680,60 +688,47 @@ export default function App() {
           <button
             onClick={handleDownloadPdf}
             disabled={messages.length === 0 || isGeneratingPdf}
-            className="flex items-center gap-1 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 px-3 py-2 rounded-lg text-sm font-medium disabled:opacity-50 transition-colors"
+            className="flex items-center gap-1 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 p-1 sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-medium disabled:opacity-50 transition-colors shrink-0"
             title="Download Summary PDF"
           >
-            {isGeneratingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            <span className="hidden sm:inline">{t.summary}</span>
+            {isGeneratingPdf ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+            <span className="hidden lg:inline">{t.summary}</span>
           </button>
 
           <button 
             onClick={() => fetchAds()}
             disabled={isLoadingAds}
-            className="p-2 text-gray-400 hover:text-[#2c4c5b] hover:bg-gray-100 rounded-lg transition-all"
+            className="p-1 sm:p-1.5 text-gray-400 hover:text-[#2c4c5b] hover:bg-gray-100 rounded-lg transition-all shrink-0"
             title="Refresh regional content"
           >
-            <Activity className={`w-5 h-5 ${isLoadingAds ? 'animate-pulse text-emerald-500' : ''}`} />
+            <Activity className={`w-3.5 h-3.5 sm:w-5 sm:h-5 ${isLoadingAds ? 'animate-pulse text-emerald-500' : ''}`} />
           </button>
           
           {user ? (
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               {isAdmin && (
                 <button
                   onClick={() => setShowAdminPanel(!showAdminPanel)}
-                  className="hidden sm:flex items-center gap-1 bg-[#e5e0d8] text-[#2c4c5b] hover:bg-[#d1c8b8] px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+                  className="hidden md:flex items-center gap-1 bg-[#e5e0d8] text-[#2c4c5b] hover:bg-[#d1c8b8] px-2 py-1 rounded-lg text-xs font-medium transition-colors"
                 >
                   {showAdminPanel ? t.backToChat : t.adminDashboard}
                 </button>
               )}
-              <div className="hidden sm:flex items-center gap-2 text-sm text-gray-600">
-                {user.photoURL ? (
-                  <img src={user.photoURL} alt="Profile" className="w-6 h-6 rounded-full" referrerPolicy="no-referrer" />
-                ) : (
-                  <div className="w-6 h-6 rounded-full bg-[#e5e0d8] flex items-center justify-center text-[#2c4c5b] font-bold">
-                    {user.email?.[0].toUpperCase()}
-                  </div>
-                )}
-                <div className="flex flex-col">
-                  <span className="truncate max-w-[120px] leading-tight">{user.displayName || user.email}</span>
-                  {isAdmin && <span className="text-[10px] font-bold text-[#2c4c5b] uppercase tracking-wider">Admin</span>}
-                </div>
-              </div>
               <button
                 onClick={handleLogout}
-                className="flex items-center gap-1 bg-gray-100 border border-gray-300 text-gray-700 hover:bg-gray-200 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+                className="flex items-center gap-1 bg-gray-100 border border-gray-300 text-gray-700 hover:bg-gray-200 p-1 sm:px-2 sm:py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0"
                 title={t.logout}
               >
-                <LogOut className="h-4 w-4" />
+                <LogOut className="h-3 w-3 sm:h-4 sm:w-4" />
               </button>
             </div>
           ) : (
             <button
               onClick={handleLogin}
-              className="flex items-center gap-1 bg-[#2c4c5b] border border-[#2c4c5b] text-white hover:bg-[#1a3644] px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+              className="flex items-center gap-1 bg-[#2c4c5b] border border-[#2c4c5b] text-white hover:bg-[#1a3644] p-1 sm:px-2 sm:py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0"
               title={t.login}
             >
-              <LogIn className="h-4 w-4" />
+              <LogIn className="h-3 w-3 sm:h-4 sm:w-4" />
               <span className="hidden sm:inline">{t.login}</span>
             </button>
           )}
@@ -741,54 +736,54 @@ export default function App() {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto p-2 sm:p-6">
-        <div className="max-w-3xl mx-auto">
+      <main className="flex-1 overflow-hidden h-full">
+        <div className="max-w-3xl mx-auto h-full px-2 sm:px-6">
           {!user ? (
-            <div className="flex flex-col items-center justify-center w-full max-w-2xl mx-auto py-4 sm:py-24 px-4 relative min-h-[calc(100vh-140px)] sm:min-h-0">
+            <div className="flex flex-col items-center justify-center min-h-full w-full max-w-2xl mx-auto py-2 px-4 relative">
               {/* Serene Background Elements */}
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[400px] sm:h-[600px] bg-gradient-to-b from-emerald-50/50 to-transparent -z-10 rounded-full blur-3xl opacity-60" />
+              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-[300px] sm:h-[500px] bg-gradient-to-b from-emerald-50/50 to-transparent -z-10 rounded-full blur-3xl opacity-60" />
               
               {/* Hero Section */}
               <motion.div 
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="text-center mb-6 sm:mb-16 relative"
+                className="text-center mb-4 sm:mb-6 relative"
               >
                 <motion.div 
                   initial={{ scale: 0.8, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
                   transition={{ delay: 0.1, type: "spring", stiffness: 100 }}
-                  className="mb-4 sm:mb-8 inline-block relative"
+                  className="mb-2 sm:mb-4 inline-block relative"
                 >
                   <div className="absolute inset-0 bg-emerald-200 rounded-full blur-2xl opacity-20 animate-pulse" />
-                  <div className="bg-white p-3 sm:p-5 rounded-[1.5rem] sm:rounded-[2.5rem] shadow-xl border border-emerald-50 relative z-10">
-                    <LotusLogo className="w-12 h-12 sm:w-20 sm:h-20" />
+                  <div className="bg-white p-2 sm:p-3.5 rounded-[1rem] sm:rounded-[2rem] shadow-xl border border-emerald-50 relative z-10">
+                    <LotusLogo className="w-10 h-10 sm:w-16 sm:h-16" />
                   </div>
                 </motion.div>
 
-                <h1 className="text-4xl sm:text-7xl font-bold tracking-tight text-[#2c4c5b] mb-2 sm:mb-6">
+                <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-[#2c4c5b] mb-1 sm:mb-2">
                   Altr<span className="text-[#4caf50]">Med</span>
                 </h1>
                 
-                <h2 className="text-lg sm:text-3xl font-medium text-gray-700 leading-tight mb-3 sm:mb-4 italic px-4">
+                <h2 className="text-base sm:text-2xl font-medium text-gray-700 leading-tight mb-2 sm:mb-3 italic px-4">
                   Discover Natural Healing with <br className="hidden sm:block" />
-                  <span className="text-[#2c4c5b] font-bold not-italic">Your Alternative Medicine Companion</span>
+                  <span className="text-[#2c4c5b] font-bold not-italic text-sm sm:text-lg">Your Alternative Medicine Companion</span>
                 </h2>
 
-                <motion.div
+                <motion.div 
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ delay: 0.3 }}
-                  className="inline-flex items-center gap-2 bg-[#4caf50]/10 px-3 py-1.5 rounded-full border border-[#4caf50]/20"
+                  className="inline-flex items-center gap-2 bg-[#4caf50]/10 px-2 py-1 rounded-full border border-[#4caf50]/20"
                 >
-                  <span className="text-[#2e7d32] font-bold text-xs sm:text-sm">
+                  <span className="text-[#2e7d32] font-bold text-[10px] sm:text-[11px]">
                     Confidential Guidance for Your Health & Wellness!
                   </span>
                 </motion.div>
               </motion.div>
 
-              {/* Feature Grid - More compact on mobile */}
-              <div className="grid grid-cols-3 sm:grid-cols-3 gap-3 sm:gap-6 w-full mb-8 sm:mb-16">
+              {/* Feature Grid - Compact */}
+              <div className="grid grid-cols-3 sm:grid-cols-3 gap-2 sm:gap-4 w-full mb-6 sm:mb-8">
                 {[
                   { icon: ShieldCheck, title: "100% Private", color: "emerald" },
                   { icon: Flower2, title: "Holistic Advice", color: "blue" },
@@ -799,40 +794,39 @@ export default function App() {
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.4 + idx * 0.1 }}
-                    whileHover={{ y: -5 }}
-                    className="bg-white/60 backdrop-blur-sm p-3 sm:p-6 rounded-2xl sm:rounded-3xl border border-white shadow-sm flex flex-col items-center text-center gap-2"
+                    className="bg-white/60 backdrop-blur-sm p-2 sm:p-3 rounded-xl sm:rounded-2xl border border-white shadow-sm flex flex-col items-center text-center gap-1 sm:gap-1.5"
                   >
-                    <div className={`w-8 h-8 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center ${
+                    <div className={`w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center ${
                       item.color === 'emerald' ? 'bg-emerald-50 text-emerald-600' :
                       item.color === 'blue' ? 'bg-blue-50 text-blue-600' :
                       'bg-amber-50 text-amber-600'
                     }`}>
-                      <item.icon className="w-4 h-4 sm:w-6 sm:h-6" />
+                      <item.icon className="w-3 h-3 sm:w-4 sm:h-4" />
                     </div>
                     <div>
-                      <h3 className="font-bold text-[#2c4c5b] text-[10px] sm:text-base leading-tight">{item.title}</h3>
+                      <h3 className="font-bold text-[#2c4c5b] text-[9px] sm:text-[11px] leading-tight">{item.title}</h3>
                     </div>
                   </motion.div>
                 ))}
               </div>
 
-              {/* Serene Login CTA */}
+              {/* Interaction Card */}
               <motion.div 
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: 0.7 }}
                 className="w-full max-w-sm"
               >
-                <div className="bg-white p-5 sm:p-8 rounded-[2rem] sm:rounded-[3rem] shadow-2xl border border-emerald-50 text-center space-y-4 sm:space-y-8">
-                  <p className="text-gray-500 text-xs sm:text-base leading-relaxed font-medium">
+                <div className="bg-white p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] shadow-2xl border border-emerald-50 text-center space-y-3 sm:space-y-4">
+                  <p className="text-gray-500 text-[10px] sm:text-[13px] leading-relaxed font-medium">
                     Log in with Google to start your consultation.
                   </p>
 
                   <button
                     onClick={handleLogin}
-                    className="w-full flex items-center justify-center gap-3 bg-[#2c4c5b] hover:bg-[#1a3644] text-white font-bold py-3 sm:py-4 px-6 sm:px-8 rounded-xl sm:rounded-2xl shadow-xl transition-all hover:scale-[1.02] active:scale-[0.98] group text-sm sm:text-base"
+                    className="w-full flex items-center justify-center gap-2 sm:gap-3 bg-[#2c4c5b] hover:bg-[#34596b] text-white font-bold py-2.5 sm:py-3.5 px-4 sm:px-6 rounded-lg sm:rounded-2xl shadow-lg transition-all duration-300 active:scale-[0.98] group text-xs sm:text-sm cursor-pointer"
                   >
-                    <svg className="w-5 h-5 fill-white group-hover:scale-110 transition-transform" viewBox="0 0 24 24">
+                    <svg className="w-4 h-4 sm:w-5 sm:h-5 fill-white transition-transform duration-300 group-hover:scale-110" viewBox="0 0 24 24">
                       <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
                       <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
                       <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" />
@@ -840,6 +834,30 @@ export default function App() {
                     </svg>
                     Continue with Google
                   </button>
+
+                  <AnimatePresence>
+                    {loginError && (
+                      <motion.div 
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="bg-red-50 border border-red-200 text-red-600 p-2 sm:p-2.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-medium overflow-hidden"
+                      >
+                        {loginError}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  <div className="mt-1 text-center">
+                    <a 
+                      href="/privacy.html" 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="inline-block px-3 py-1 border border-gray-200 text-gray-400 hover:bg-gray-50 hover:text-gray-600 rounded-full text-[9px] sm:text-[11px] font-medium transition-all"
+                    >
+                      Privacy Policy
+                    </a>
+                  </div>
                 </div>
               </motion.div>
             </div>
