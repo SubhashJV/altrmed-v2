@@ -651,7 +651,7 @@ export default function App() {
           </button>
         </div>
         
-        <div className="flex items-center gap-1 sm:gap-3 overflow-x-auto no-scrollbar ml-2 py-0.5">
+        <div className="flex items-center gap-1 sm:gap-3 overflow-x-auto ml-2 py-0.5">
           <div className="flex items-center gap-1 shrink-0">
             <div className="relative flex items-center">
               <input
@@ -736,10 +736,10 @@ export default function App() {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 overflow-hidden h-full">
-        <div className="max-w-3xl mx-auto h-full px-2 sm:px-6">
+      <main className={`flex-1 ${!user ? 'overflow-hidden' : 'overflow-y-auto'} scroll-smooth`}>
+        <div className={`max-w-3xl mx-auto ${!user ? 'h-full' : 'min-h-full'} px-2 sm:px-6 flex flex-col`}>
           {!user ? (
-            <div className="flex flex-col items-center justify-center min-h-full w-full max-w-2xl mx-auto py-2 px-4 relative">
+            <div className="flex-1 flex flex-col items-center justify-center w-full max-w-2xl mx-auto py-2 sm:py-4 px-4 relative">
               {/* Serene Background Elements */}
               <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-[300px] sm:h-[500px] bg-gradient-to-b from-emerald-50/50 to-transparent -z-10 rounded-full blur-3xl opacity-60" />
               
@@ -747,27 +747,27 @@ export default function App() {
               <motion.div 
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="text-center mb-4 sm:mb-6 relative"
+                className="text-center mb-2 sm:mb-4 relative"
               >
                 <motion.div 
                   initial={{ scale: 0.8, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
                   transition={{ delay: 0.1, type: "spring", stiffness: 100 }}
-                  className="mb-2 sm:mb-4 inline-block relative"
+                  className="mb-1 sm:mb-3 inline-block relative"
                 >
                   <div className="absolute inset-0 bg-emerald-200 rounded-full blur-2xl opacity-20 animate-pulse" />
-                  <div className="bg-white p-2 sm:p-3.5 rounded-[1rem] sm:rounded-[2rem] shadow-xl border border-emerald-50 relative z-10">
-                    <LotusLogo className="w-10 h-10 sm:w-16 sm:h-16" />
+                  <div className="bg-white p-2 sm:p-3 rounded-[1rem] sm:rounded-[2rem] shadow-xl border border-emerald-50 relative z-10">
+                    <LotusLogo className="w-8 h-8 sm:w-14 sm:h-14" />
                   </div>
                 </motion.div>
 
-                <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-[#2c4c5b] mb-1 sm:mb-2">
+                <h1 className="text-2xl sm:text-5xl font-bold tracking-tight text-[#2c4c5b] mb-0.5 sm:mb-2">
                   Altr<span className="text-[#4caf50]">Med</span>
                 </h1>
                 
-                <h2 className="text-base sm:text-2xl font-medium text-gray-700 leading-tight mb-2 sm:mb-3 italic px-4">
+                <h2 className="text-sm sm:text-2xl font-medium text-gray-700 leading-tight mb-2 sm:mb-3 italic px-4">
                   Discover Natural Healing with <br className="hidden sm:block" />
-                  <span className="text-[#2c4c5b] font-bold not-italic text-sm sm:text-lg">Your Alternative Medicine Companion</span>
+                  <span className="text-[#2c4c5b] font-bold not-italic text-xs sm:text-lg">Your Alternative Medicine Companion</span>
                 </h2>
 
                 <motion.div 
@@ -776,14 +776,14 @@ export default function App() {
                   transition={{ delay: 0.3 }}
                   className="inline-flex items-center gap-2 bg-[#4caf50]/10 px-2 py-1 rounded-full border border-[#4caf50]/20"
                 >
-                  <span className="text-[#2e7d32] font-bold text-[10px] sm:text-[11px]">
+                  <span className="text-[#2e7d32] font-bold text-[9px] sm:text-[11px]">
                     Confidential Guidance for Your Health & Wellness!
                   </span>
                 </motion.div>
               </motion.div>
 
               {/* Feature Grid - Compact */}
-              <div className="grid grid-cols-3 sm:grid-cols-3 gap-2 sm:gap-4 w-full mb-6 sm:mb-8">
+              <div className="grid grid-cols-3 sm:grid-cols-3 gap-2 sm:gap-4 w-full mb-4 sm:mb-6">
                 {[
                   { icon: ShieldCheck, title: "100% Private", color: "emerald" },
                   { icon: Flower2, title: "Holistic Advice", color: "blue" },
@@ -794,17 +794,17 @@ export default function App() {
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.4 + idx * 0.1 }}
-                    className="bg-white/60 backdrop-blur-sm p-2 sm:p-3 rounded-xl sm:rounded-2xl border border-white shadow-sm flex flex-col items-center text-center gap-1 sm:gap-1.5"
+                    className="bg-white/60 backdrop-blur-sm p-1.5 sm:p-3 rounded-xl sm:rounded-2xl border border-white shadow-sm flex flex-col items-center text-center gap-1 sm:gap-1.5"
                   >
-                    <div className={`w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center ${
+                    <div className={`w-5 h-5 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center ${
                       item.color === 'emerald' ? 'bg-emerald-50 text-emerald-600' :
                       item.color === 'blue' ? 'bg-blue-50 text-blue-600' :
                       'bg-amber-50 text-amber-600'
                     }`}>
-                      <item.icon className="w-3 h-3 sm:w-4 sm:h-4" />
+                      <item.icon className="w-2.5 h-2.5 sm:w-4 sm:h-4" />
                     </div>
                     <div>
-                      <h3 className="font-bold text-[#2c4c5b] text-[9px] sm:text-[11px] leading-tight">{item.title}</h3>
+                      <h3 className="font-bold text-[#2c4c5b] text-[8px] sm:text-[11px] leading-tight">{item.title}</h3>
                     </div>
                   </motion.div>
                 ))}
@@ -817,16 +817,16 @@ export default function App() {
                 transition={{ delay: 0.7 }}
                 className="w-full max-w-sm"
               >
-                <div className="bg-white p-4 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] shadow-2xl border border-emerald-50 text-center space-y-3 sm:space-y-4">
-                  <p className="text-gray-500 text-[10px] sm:text-[13px] leading-relaxed font-medium">
+                <div className="bg-white p-3 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] shadow-2xl border border-emerald-50 text-center space-y-2 sm:space-y-4">
+                  <p className="text-gray-500 text-[9px] sm:text-[13px] leading-relaxed font-medium">
                     Log in with Google to start your consultation.
                   </p>
 
                   <button
                     onClick={handleLogin}
-                    className="w-full flex items-center justify-center gap-2 sm:gap-3 bg-[#2c4c5b] hover:bg-[#34596b] text-white font-bold py-2.5 sm:py-3.5 px-4 sm:px-6 rounded-lg sm:rounded-2xl shadow-lg transition-all duration-300 active:scale-[0.98] group text-xs sm:text-sm cursor-pointer"
+                    className="w-full flex items-center justify-center gap-2 sm:gap-3 bg-[#2c4c5b] hover:bg-[#34596b] text-white font-bold py-2 sm:py-3.5 px-4 sm:px-6 rounded-lg sm:rounded-2xl shadow-lg transition-all duration-300 active:scale-[0.98] group text-[10px] sm:text-sm cursor-pointer"
                   >
-                    <svg className="w-4 h-4 sm:w-5 sm:h-5 fill-white transition-transform duration-300 group-hover:scale-110" viewBox="0 0 24 24">
+                    <svg className="w-3.5 h-3.5 sm:w-5 sm:h-5 fill-white transition-transform duration-300 group-hover:scale-110" viewBox="0 0 24 24">
                       <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
                       <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
                       <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" />
@@ -841,19 +841,19 @@ export default function App() {
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: "auto" }}
                         exit={{ opacity: 0, height: 0 }}
-                        className="bg-red-50 border border-red-200 text-red-600 p-2 sm:p-2.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-medium overflow-hidden"
+                        className="bg-red-50 border border-red-200 text-red-600 p-2 sm:p-2.5 rounded-lg sm:rounded-xl text-[9px] sm:text-xs font-medium overflow-hidden"
                       >
                         {loginError}
                       </motion.div>
                     )}
                   </AnimatePresence>
 
-                  <div className="mt-1 text-center">
+                  <div className="mt-0.5 sm:mt-1 text-center">
                     <a 
                       href="/privacy.html" 
                       target="_blank" 
                       rel="noopener noreferrer"
-                      className="inline-block px-3 py-1 border border-gray-200 text-gray-400 hover:bg-gray-50 hover:text-gray-600 rounded-full text-[9px] sm:text-[11px] font-medium transition-all"
+                      className="inline-block px-3 py-0.5 border border-gray-200 text-gray-400 hover:bg-gray-50 hover:text-gray-600 rounded-full text-[8px] sm:text-[11px] font-medium transition-all"
                     >
                       Privacy Policy
                     </a>
