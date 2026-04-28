@@ -275,19 +275,33 @@ export default function App() {
   }, [user, userPinCode]);
 
   const relevantAds = useMemo(() => {
-    // If no pin code at all, we could still show default ads
+    // 1. Get all default ads as the baseline
+    const defaultAds = ads.filter(ad => ad.pinCode === "default");
+    
+    // 2. If no pin code at all or too short, just return defaults
     if (!userPinCode || userPinCode.length < 4) {
-      return ads.filter(ad => ad.pinCode === "default");
+      return defaultAds;
     }
     
+    // 3. Get location specific ads
     const prefix = userPinCode.substring(0, 4).toLowerCase();
     const locationAds = ads.filter(ad => ad.pinCode && ad.pinCode.toLowerCase().startsWith(prefix));
     
-    // If we have specific ads for this PIN, use them
-    if (locationAds.length > 0) return locationAds;
+    // 4. Merge Logic: Priority to location ads, fallback to defaults by region
+    // Created a map of regions to ensure we have one ad per slot
+    const adMap: Record<string, any> = {};
     
-    // Otherwise, fall back to default ads
-    return ads.filter(ad => ad.pinCode === "default");
+    // Fill with defaults first
+    defaultAds.forEach(ad => {
+      if (ad.region) adMap[ad.region] = ad;
+    });
+    
+    // Overwrite with location specific ads
+    locationAds.forEach(ad => {
+      if (ad.region) adMap[ad.region] = ad;
+    });
+    
+    return Object.values(adMap);
   }, [ads, userPinCode]);
 
   const scrollToBottom = () => {
