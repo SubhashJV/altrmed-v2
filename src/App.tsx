@@ -50,10 +50,19 @@ export default function App() {
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
   const [ads, setAds] = useState<any[]>([]);
   const [userPinCode, setUserPinCode] = useState("");
+  const [debouncedPinCode, setDebouncedPinCode] = useState("");
   const [loadedPins, setLoadedPins] = useState<Set<string>>(new Set());
   const [isLocating, setIsLocating] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const summaryContainerRef = useRef<HTMLDivElement>(null);
+
+  // Optimization: Debounce PIN input to prevent excessive reads during typing
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedPinCode(userPinCode);
+    }, 500); // Wait for 500ms of no typing
+    return () => clearTimeout(timer);
+  }, [userPinCode]);
 
   const t = translations[language] || translations["en-IN"];
 
@@ -125,43 +134,74 @@ export default function App() {
 
   const hasLocatedRef = useRef(false);
 
-  const fetchAds = async (pin?: string) => {
-    const targetPin = pin || "default";
+  const fetchAds = async (pin?: string, force = false) => {
+    // 1. Determine which PINs we actually need
+    const activePinPrefix = userPinCode && userPinCode.length === 6 
+      ? userPinCode.substring(0, 4).toLowerCase() + "xx" 
+      : null;
     
-    // Skip if already loaded in this session except for generic refresh
-    if (pin && loadedPins.has(targetPin)) return;
+    // If we're refreshing (no pin passed), we want to fetch current pin AND default
+    const pinsToFetch = pin 
+      ? [pin] 
+      : (activePinPrefix ? ["default", activePinPrefix] : ["default"]);
+    
+    // 2. Filter out already loaded pins unless it's a forced refresh
+    const neededPins = force 
+      ? pinsToFetch 
+      : pinsToFetch.filter(p => !loadedPins.has(p));
+
+    if (neededPins.length === 0) return;
 
     setIsLoadingAds(true);
     try {
-      let adsList: any[] = [];
+      const allResults: any[] = [];
       
-      if (pin) {
-        // Fetch specific PIN prefix ads
+      // 3. Perform targeted queries for each needed PIN
+      await Promise.all(neededPins.map(async (targetPin) => {
         const q = query(collection(db, "ads"), where("pinCode", "==", targetPin));
         const adsSnap = await getDocs(q);
-        adsList = adsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const pinAds = adsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        allResults.push(...pinAds);
+      }));
 
-        setAds(prev => {
-          const filtered = prev.filter(a => a.pinCode !== targetPin);
-          return [...filtered, ...adsList];
-        });
+      // 4. Update state and update local cache
+      setAds(prev => {
+        const filtered = prev.filter(ad => !neededPins.includes(ad.pinCode));
+        const nextAds = [...filtered, ...allResults];
         
-        setLoadedPins(prev => {
-          const next = new Set(prev);
-          next.add(targetPin);
-          return next;
-        });
-      } else {
-        // Generic refresh/admin view: fetch ALL ads
-        const collectionRef = collection(db, "ads");
-        const adsSnap = await getDocs(collectionRef);
-        adsList = adsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        setAds(adsList);
+        // Cache management: Move to a silent fallback if quota is exceeded
+        const currentPinPrefix = userPinCode && userPinCode.length === 6 
+          ? userPinCode.substring(0, 4).toLowerCase() + "xx" 
+          : null;
+
+        const adsToCache = nextAds.filter(ad => 
+          ad.pinCode === "default" || 
+          (currentPinPrefix && ad.pinCode === currentPinPrefix)
+        );
+
+        try {
+          localStorage.setItem("altrmed_ads_cache", JSON.stringify({
+            ads: adsToCache,
+            timestamp: Date.now()
+          }));
+        } catch (e) {
+          // If QuotaExceededError, stop trying to write to cache for this session to prevent log spam
+          console.log("Local cache full; proceeding with memory-only storage.");
+          // Only clear if it's the first time we hit the limit
+          if (localStorage.getItem("altrmed_ads_cache")) {
+             localStorage.removeItem("altrmed_ads_cache");
+          }
+        }
         
-        // Mark all pins as loaded to prevent redundant fetches
-        const pins = new Set(adsList.map(a => a.pinCode));
-        setLoadedPins(pins);
-      }
+        return nextAds;
+      });
+      
+      // 5. Track loaded status
+      setLoadedPins(prev => {
+        const next = new Set(prev);
+        neededPins.forEach(p => next.add(p));
+        return next;
+      });
     } catch (error: any) {
       if (error?.message?.includes("Quota exceeded")) {
         console.warn("Firestore Quota reached for the day. Regional ads may not load.");
@@ -179,16 +219,37 @@ export default function App() {
       locateUser(true);
       hasLocatedRef.current = true;
     }
+    
+    // Attempt to load from persistent cache first
+    const cached = localStorage.getItem("altrmed_ads_cache");
+    if (cached) {
+      try {
+        const { ads: cachedAds, timestamp } = JSON.parse(cached);
+        const isFresh = Date.now() - timestamp < 24 * 60 * 60 * 1000; // 24-hour TTL
+
+        if (isFresh && cachedAds && cachedAds.length > 0) {
+          setAds(cachedAds);
+          // Mark these pins as already loaded in state so we don't re-fetch them immediately
+          const pins = new Set<string>(cachedAds.map((a: any) => a.pinCode));
+          setLoadedPins(pins);
+          console.log("Ad content restored from cache");
+          return; // Skip initial reach out to Firestore if cache is good
+        }
+      } catch (err) {
+        console.warn("Failed to load ads from cache:", err);
+      }
+    }
+
     fetchAds("default");
   }, []);
 
-  // Fetch regional ads when PIN is determined
+  // Fetch regional ads when PIN is determined (debounced)
   useEffect(() => {
-    if (userPinCode && userPinCode.length >= 4) {
-      const pinPrefix = userPinCode.substring(0, 4).toLowerCase() + "xx";
+    if (debouncedPinCode && debouncedPinCode.length === 6) {
+      const pinPrefix = debouncedPinCode.substring(0, 4).toLowerCase() + "xx";
       fetchAds(pinPrefix);
     }
-  }, [userPinCode]);
+  }, [debouncedPinCode]);
 
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
@@ -710,7 +771,7 @@ export default function App() {
           </button>
 
           <button 
-            onClick={() => fetchAds()}
+            onClick={() => fetchAds(undefined, true)}
             disabled={isLoadingAds}
             className="p-1 sm:p-1.5 text-gray-400 hover:text-[#2c4c5b] hover:bg-gray-100 rounded-lg transition-all shrink-0"
             title="Refresh regional content"
@@ -878,7 +939,7 @@ export default function App() {
           ) : showAdminPanel && isAdmin ? (
             <AdminPanel 
               user={user} 
-              onRefreshAds={() => fetchAds()} 
+              onRefreshAds={() => fetchAds(undefined, true)} 
             />
           ) : (
             <>
