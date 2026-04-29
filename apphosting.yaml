@@ -1,36 +1,30 @@
-kind: 'AppHostingYaml'
-version: 'v1'
+kind: AppHostingYaml
+version: v1
 runConfig:
   concurrency: 80
   cpu: 1
   memoryMiB: 512
 
-# This block ensures Vite "sees" the variables you added in the Console UI
+# Map ALL variables to the build process
 env:
-  - variable: VITE_FIREBASE_DATABASE_ID
-    availability:
-      - BUILD
-      - RUNTIME
   - variable: VITE_GEMINI_API_KEY
-    availability:
-      - BUILD
-      - RUNTIME
+    availability: [BUILD, RUNTIME]
   - variable: VITE_FIREBASE_API_KEY
-    availability:
-      - BUILD
-      - RUNTIME
+    availability: [BUILD, RUNTIME]
   - variable: VITE_FIREBASE_PROJECT_ID
-    availability:
-      - BUILD
-      - RUNTIME
+    availability: [BUILD, RUNTIME]
   - variable: VITE_FIREBASE_AUTH_DOMAIN
-    availability:
-      - BUILD
-      - RUNTIME
+    availability: [BUILD, RUNTIME]
+  - variable: VITE_FIREBASE_STORAGE_BUCKET
+    availability: [BUILD, RUNTIME]
+  - variable: VITE_FIREBASE_MESSAGING_SENDER_ID
+    availability: [BUILD, RUNTIME]
   - variable: VITE_FIREBASE_APP_ID
-    availability:
-      - BUILD
-      - RUNTIME
+    availability: [BUILD, RUNTIME]
+  - variable: VITE_FIREBASE_DATABASE_ID
+    availability: [BUILD, RUNTIME]
+  - variable: VITE_APP_URL
+    availability: [BUILD, RUNTIME]
 
 scripts:
   build: 'npm run build'
