@@ -116,17 +116,17 @@ export function ChatMessage({ role, text, imageUrl, languageCode }: ChatMessageP
   };
 
   return (
-    <div className={`flex w-full mb-6 ${isUser ? "justify-end" : "justify-start"}`}>
-      <div className={`flex max-w-[80%] ${isUser ? "flex-row-reverse" : "flex-row"}`}>
+    <div className={`flex w-full mb-4 sm:mb-6 ${isUser ? "justify-end" : "justify-start"}`}>
+      <div className={`flex max-w-[92%] sm:max-w-[80%] ${isUser ? "flex-row-reverse" : "flex-row"}`}>
         <div
-          className={`flex-shrink-0 h-10 w-10 rounded-full flex items-center justify-center ${
-            isUser ? "bg-[#e5e0d8] ml-3" : "bg-emerald-50 mr-3"
+          className={`flex-shrink-0 h-8 w-8 sm:h-10 sm:w-10 rounded-full flex items-center justify-center ${
+            isUser ? "bg-[#e5e0d8] ml-2 sm:ml-3" : "bg-emerald-50 mr-2 sm:mr-3"
           }`}
         >
-          {isUser ? <User className="h-6 w-6 text-[#2c4c5b]" /> : <LotusLogo className="h-6 w-6" />}
+          {isUser ? <User className="h-5 w-5 sm:h-6 sm:w-6 text-[#2c4c5b]" /> : <LotusLogo className="h-5 w-5 sm:h-6 sm:w-6" />}
         </div>
         <div
-          className={`relative px-5 py-4 rounded-2xl shadow-sm ${
+          className={`relative px-3.5 py-2.5 sm:px-5 sm:py-4 rounded-2xl shadow-sm ${
             isUser
               ? "bg-[#2c4c5b] text-white rounded-tr-none"
               : "bg-white border border-[#e5e0d8] text-gray-800 rounded-tl-none"
@@ -140,7 +140,7 @@ export function ChatMessage({ role, text, imageUrl, languageCode }: ChatMessageP
             />
           )}
           {text && (
-            <div className={`prose prose-sm max-w-none ${isUser ? "prose-invert" : ""}`}>
+            <div className={`prose prose-sm max-w-none overflow-x-auto ${isUser ? "prose-invert" : ""}`}>
               <Markdown>{text}</Markdown>
             </div>
           )}

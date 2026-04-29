@@ -52,6 +52,7 @@ export default function App() {
   const [userPinCode, setUserPinCode] = useState("");
   const [debouncedPinCode, setDebouncedPinCode] = useState("");
   const [loadedPins, setLoadedPins] = useState<Set<string>>(new Set());
+  const [downloadCount, setDownloadCount] = useState(1);
   const [isLocating, setIsLocating] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const summaryContainerRef = useRef<HTMLDivElement>(null);
@@ -673,14 +674,15 @@ export default function App() {
             const a = document.createElement('a');
             a.style.display = 'none';
             a.href = dataUri;
-            a.download = "consultation-report.pdf";
+            a.download = `consultation-report-${downloadCount}.pdf`;
             a.target = "_blank";
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
           } else {
-            pdf.save("consultation-report.pdf");
+            pdf.save(`consultation-report-${downloadCount}.pdf`);
           }
+          setDownloadCount(prev => prev + 1);
           setIsGeneratingPdf(false);
 
           // Increment PDF downloads count for the user
@@ -763,7 +765,7 @@ export default function App() {
                 placeholder="PIN"
                 value={userPinCode}
                 onChange={(e) => setUserPinCode(e.target.value)}
-                className="bg-gray-50 border border-gray-300 text-gray-900 text-[10px] sm:text-xs rounded-lg focus:ring-[#2c4c5b] focus:border-[#2c4c5b] block p-1 w-12 sm:w-24 pr-4"
+                className="bg-gray-50 border border-gray-300 text-gray-900 text-xs sm:text-sm rounded-lg focus:ring-[#2c4c5b] focus:border-[#2c4c5b] block p-1 w-20 sm:w-24 pr-4"
                 title="PIN code"
               />
               <button
@@ -772,7 +774,7 @@ export default function App() {
                 className="absolute right-1 text-gray-400 hover:text-[#2c4c5b] transition-colors"
                 title="Locate me"
               >
-                {isLocating ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Navigation className="h-2.5 w-2.5" />}
+                {isLocating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Navigation className="h-3 w-3" />}
               </button>
             </div>
           </div>
@@ -780,7 +782,7 @@ export default function App() {
           <select
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
-            className="bg-gray-50 border border-gray-300 text-gray-900 text-[10px] sm:text-xs rounded-lg focus:ring-[#2c4c5b] focus:border-[#2c4c5b] block p-1 shrink-0"
+            className="bg-gray-50 border border-gray-300 text-gray-900 text-xs sm:text-sm rounded-lg focus:ring-[#2c4c5b] focus:border-[#2c4c5b] block p-1 shrink-0 max-w-[100px] sm:max-w-none"
           >
             {LANGUAGES.map((lang) => (
               <option key={lang.code} value={lang.code}>
@@ -851,7 +853,7 @@ export default function App() {
               <motion.div 
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="text-center mb-2 sm:mb-4 relative"
+                className="text-center mb-1 sm:mb-4 relative w-full"
               >
                 <motion.div 
                   initial={{ scale: 0.8, opacity: 0 }}
@@ -860,8 +862,8 @@ export default function App() {
                   className="mb-1 sm:mb-3 inline-block relative"
                 >
                   <div className="absolute inset-0 bg-emerald-200 rounded-full blur-2xl opacity-20 animate-pulse" />
-                  <div className="bg-white p-2 sm:p-3 rounded-[1rem] sm:rounded-[2rem] shadow-xl border border-emerald-50 relative z-10">
-                    <LotusLogo className="w-8 h-8 sm:w-14 sm:h-14" />
+                  <div className="bg-white p-1.5 sm:p-3 rounded-xl sm:rounded-[2rem] shadow-xl border border-emerald-50 relative z-10">
+                    <LotusLogo className="w-7 h-7 sm:w-14 sm:h-14" />
                   </div>
                 </motion.div>
 
@@ -869,25 +871,25 @@ export default function App() {
                   Altr<span className="text-[#4caf50]">Med</span>
                 </h1>
                 
-                <h2 className="text-sm sm:text-2xl font-medium text-gray-700 leading-tight mb-2 sm:mb-3 italic px-4">
+                <h2 className="text-xs sm:text-2xl font-medium text-gray-700 leading-tight mb-1 sm:mb-3 italic px-2">
                   Discover Natural Healing with <br className="hidden sm:block" />
-                  <span className="text-[#2c4c5b] font-bold not-italic text-xs sm:text-lg">Your Alternative Medicine Companion</span>
+                  <span className="text-[#2c4c5b] font-bold not-italic text-[10px] sm:text-lg">Your Alternative Medicine Companion</span>
                 </h2>
 
                 <motion.div 
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ delay: 0.3 }}
-                  className="inline-flex items-center gap-2 bg-[#4caf50]/10 px-2 py-1 rounded-full border border-[#4caf50]/20"
+                  className="inline-flex items-center gap-1.5 bg-[#4caf50]/10 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-full border border-[#4caf50]/20"
                 >
-                  <span className="text-[#2e7d32] font-bold text-[9px] sm:text-[11px]">
+                  <span className="text-[#2e7d32] font-bold text-[8px] sm:text-[11px]">
                     Confidential Guidance for Your Health & Wellness!
                   </span>
                 </motion.div>
               </motion.div>
 
               {/* Feature Grid - Compact */}
-              <div className="grid grid-cols-3 sm:grid-cols-3 gap-2 sm:gap-4 w-full mb-4 sm:mb-6">
+              <div className="grid grid-cols-3 sm:grid-cols-3 gap-1.5 sm:gap-4 w-full mb-2 sm:mb-6">
                 {[
                   { icon: ShieldCheck, title: "100% Private", color: "emerald" },
                   { icon: Flower2, title: "Holistic Advice", color: "blue" },
@@ -919,9 +921,9 @@ export default function App() {
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: 0.7 }}
-                className="w-full max-w-sm"
+                className="w-full max-w-sm px-2"
               >
-                <div className="bg-white p-3 sm:p-6 rounded-[1.5rem] sm:rounded-[2.5rem] shadow-2xl border border-emerald-50 text-center space-y-2 sm:space-y-4">
+                <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-[2.5rem] shadow-2xl border border-emerald-50 text-center space-y-2 sm:space-y-4">
                   <p className="text-gray-500 text-[9px] sm:text-[13px] leading-relaxed font-medium">
                     Log in with Google to start your consultation.
                   </p>
@@ -975,12 +977,12 @@ export default function App() {
               <Disclaimer languageCode={language} />
               
               {messages.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-[50vh] text-center px-4">
-                  <div className="mb-6 transform transition-transform hover:scale-105">
-                    <LotusLogo className="w-20 h-20" />
+                <div className="flex-1 flex flex-col items-center justify-center min-h-[40vh] text-center px-4 py-8">
+                  <div className="mb-4 transform transition-transform hover:scale-105">
+                    <LotusLogo className="w-16 h-16 sm:w-20 sm:h-20" />
                   </div>
-                  <h2 className="text-3xl font-bold text-[#2c4c5b] mb-4 italic">{t.howCanIHelp}</h2>
-                  <p className="text-[#1a3644] max-w-md text-lg">
+                  <h2 className="text-2xl sm:text-3xl font-bold text-[#2c4c5b] mb-3 italic">{t.howCanIHelp}</h2>
+                  <p className="text-[#1a3644] max-w-md text-base sm:text-lg">
                     {t.helpDescription}
                   </p>
                 </div>
