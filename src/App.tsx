@@ -55,6 +55,8 @@ export default function App() {
   const [isLocating, setIsLocating] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const summaryContainerRef = useRef<HTMLDivElement>(null);
+  const pendingIntents = useRef<string[]>([]);
+  const lastSyncedPin = useRef<string>("");
 
   // Optimization: Debounce PIN input to prevent excessive reads during typing
   useEffect(() => {
@@ -313,27 +315,44 @@ export default function App() {
     };
   }, []);
 
-  // Sync PIN code to user profile for analytics
-  const lastSyncedPin = useRef<string>("");
+  // Sync PIN code to user profile for analytics - Optimized to use debounced values
   useEffect(() => {
-    if (user && userPinCode && userPinCode !== lastSyncedPin.current) {
+    if (user && debouncedPinCode && debouncedPinCode !== lastSyncedPin.current) {
       setDoc(doc(db, "users", user.uid), {
-        pinCode: userPinCode,
+        pinCode: debouncedPinCode,
         lastActive: new Date().toISOString()
       }, { merge: true })
       .then(() => {
-        lastSyncedPin.current = userPinCode;
+        lastSyncedPin.current = debouncedPinCode;
       })
       .catch((err: any) => {
         if (err?.message?.includes("Quota exceeded")) {
-           // Silently ignore quota errors for background sync
            console.warn("Quota reached; PIN not synced.");
         } else {
            console.error(err);
         }
       });
     }
-  }, [user, userPinCode]);
+  }, [user, debouncedPinCode]);
+
+  const syncBatchedIntents = async () => {
+    if (pendingIntents.current.length === 0 || !userPinCode || userPinCode.length < 4) return;
+    
+    try {
+      const prefix = userPinCode.substring(0, 4).toLowerCase() + "xx";
+      const intentRef = doc(db, "regional_interests", prefix);
+      
+      const updates: Record<string, any> = {};
+      pendingIntents.current.forEach(cat => {
+        updates[cat] = increment(1);
+      });
+      
+      await setDoc(intentRef, updates, { merge: true });
+      pendingIntents.current = []; // Clear buffer on success
+    } catch (error) {
+      console.error("Batch intent sync error:", error);
+    }
+  };
 
   const relevantAds = useMemo(() => {
     // 1. Get all default ads as the baseline
@@ -388,12 +407,13 @@ export default function App() {
     try {
       const langName = LANGUAGES.find((l) => l.code === language)?.name || "English";
       
-      // Privacy-First Intent Tracking
-      if (userPinCode && userPinCode.length >= 4) {
-        const prefix = userPinCode.substring(0, 4) + "xx";
-        const category = categorizeIntent(text);
-        const intentRef = doc(db, "regional_interests", prefix);
-        setDoc(intentRef, { [category]: increment(1) }, { merge: true }).catch(err => console.error("Intent tracking error:", err));
+      // Privacy-First Batched Intent Tracking
+      const category = categorizeIntent(text);
+      pendingIntents.current.push(category);
+
+      // Milestone: Sync every 3 messages
+      if (messages.length > 0 && (messages.length + 1) % 3 === 0) {
+        syncBatchedIntents();
       }
 
       const response = await generateResponse(history, text, image, langName, language);
@@ -434,6 +454,9 @@ export default function App() {
     if (history.length === 0) return;
     
     setIsGeneratingPdf(true);
+    // Milestone: Sync remaining intents when downloading report
+    syncBatchedIntents();
+    
     try {
       // Use the already filtered relevantAds which handle prefix normalization
       const targetAds = [...relevantAds];
