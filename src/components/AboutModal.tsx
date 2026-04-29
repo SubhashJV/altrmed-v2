@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from "motion/react";
-import { X, Info, Shield, MapPin, Globe } from "lucide-react";
+import { X, Info, Shield, MapPin, Globe, Mail, Phone, Handshake } from "lucide-react";
 import { LotusLogo } from "./LotusLogo";
 
 interface AboutModalProps {
@@ -97,6 +97,28 @@ export function AboutModal({ isOpen, onClose }: AboutModalProps) {
                   <p className="text-gray-600 text-sm leading-relaxed font-medium">
                     AltrMed is here to make wellness information easier to understand, more inclusive, and available in the language you are most comfortable with.
                   </p>
+                </div>
+
+                <div className="flex gap-4">
+                  <div className="flex-shrink-0 mt-1">
+                    <div className="bg-purple-50 p-2 rounded-lg text-purple-600">
+                      <Handshake className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="text-gray-600 text-sm leading-relaxed">
+                    <p className="font-bold text-gray-800 mb-1">Sponsorship & Advertising:</p>
+                    Interested in partnering with AltrMed? Contact us to express your interest in sponsoring or advertising:
+                    <div className="mt-2 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <Mail className="w-3.5 h-3.5 text-emerald-600" />
+                        <a href="mailto:altrmedin@gmail.com" className="text-emerald-600 hover:underline">altrmedin@gmail.com</a>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                        <a href="tel:+916360632279" className="text-emerald-600 hover:underline">+91 6360632279</a>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

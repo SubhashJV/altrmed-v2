@@ -144,7 +144,7 @@ export function InputArea({ onSendMessage, isLoading, languageCode }: InputAreaP
           <button
             type="button"
             onClick={() => cameraInputRef.current?.click()}
-            className="p-3 text-gray-400 hover:text-[#2c4c5b] transition-colors pr-1"
+            className="p-2 sm:p-3 text-gray-400 hover:text-[#2c4c5b] transition-colors"
             title="Take Photo"
           >
             <Camera className="h-5 w-5" />
@@ -161,7 +161,7 @@ export function InputArea({ onSendMessage, isLoading, languageCode }: InputAreaP
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="p-3 text-gray-400 hover:text-[#2c4c5b] transition-colors pl-1"
+            className="p-2 sm:p-3 text-gray-400 hover:text-[#2c4c5b] transition-colors"
             title="Upload Image"
           >
             <ImageIcon className="h-5 w-5" />
@@ -179,7 +179,7 @@ export function InputArea({ onSendMessage, isLoading, languageCode }: InputAreaP
             onChange={(e) => setText(e.target.value)}
             disabled={isRecording}
             placeholder={isRecording ? t.listening : t.inputPlaceholder}
-            className="flex-1 max-h-32 min-h-[44px] bg-transparent border-none focus:ring-0 resize-none py-3 px-2 text-gray-700 disabled:opacity-50"
+            className="flex-1 max-h-32 min-h-[44px] bg-transparent border-none focus:ring-0 resize-none py-3 px-1 sm:px-2 text-gray-700 text-sm sm:text-base disabled:opacity-50"
             rows={1}
             spellCheck={false}
             data-gramm="false"
@@ -194,7 +194,7 @@ export function InputArea({ onSendMessage, isLoading, languageCode }: InputAreaP
           <button
             type="button"
             onClick={toggleRecording}
-            className={`p-3 transition-colors ${
+            className={`p-2 sm:p-3 transition-colors ${
               isRecording ? "text-red-500 animate-pulse" : "text-gray-400 hover:text-[#2c4c5b]"
             }`}
             title={isRecording ? "Stop recording" : "Start voice input"}
