@@ -1,7 +1,14 @@
 import { GoogleGenAI, Modality } from "@google/genai";
 import { translations } from "./translations";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+// Support both AI Studio environment (process.env) and standard Vite deployments (import.meta.env)
+const apiKey = import.meta.env.VITE_GEMINI_API_KEY || (typeof process !== 'undefined' ? process.env.GEMINI_API_KEY : undefined);
+
+if (!apiKey) {
+  console.error("Gemini API Key is missing. Please set VITE_GEMINI_API_KEY or GEMINI_API_KEY environment variable.");
+}
+
+const ai = new GoogleGenAI({ apiKey: apiKey || "" });
 
 export async function generateResponse(
   history: any[],
