@@ -1,11 +1,14 @@
 import { GoogleGenAI, Modality } from "@google/genai";
 import { translations } from "./translations";
 
-// New Vite style (The correct way)
-const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+// Support both AI Studio environment (process.env) and standard Vite deployments (import.meta.env)
+const apiKey = import.meta.env.VITE_GEMINI_API_KEY || (typeof process !== 'undefined' ? process.env.GEMINI_API_KEY : undefined);
 
-// INITIALIZE THE AI (Add this line!)
-const ai = new GoogleGenAI({ apiKey });
+if (!apiKey) {
+  console.error("Gemini API Key is missing. Please set VITE_GEMINI_API_KEY or GEMINI_API_KEY environment variable.");
+}
+
+const ai = new GoogleGenAI({ apiKey: apiKey || "" });
 
 export async function generateResponse(
   history: any[],
@@ -69,7 +72,12 @@ Ask: "${t.finalPrompt}"
 
 IMPORTANT: Respond in the language requested by the user. The user's selected language is: ${languageName}.`;
 
-  const contents = history.map((msg) => ({
+  // OPTIMIZATION: Sliding Window
+  // Only send the last 8 messages (4 turns) to balance context and cost
+  const contextLength = 8;
+  const slicedHistory = history.slice(-contextLength);
+
+  const contents = slicedHistory.map((msg) => ({
     role: msg.role,
     parts: msg.parts,
   }));
@@ -79,11 +87,13 @@ IMPORTANT: Respond in the language requested by the user. The user's selected la
     newParts.push({ text: newMessage });
   }
   if (imageFile) {
-    const base64Data = await fileToBase64(imageFile);
+    // OPTIMIZATION: Client-side resize
+    // Reduces "Image Tokens" while keeping text legible for the AI
+    const base64Data = await resizeImage(imageFile);
     newParts.push({
       inlineData: {
         data: base64Data.split(",")[1],
-        mimeType: imageFile.type,
+        mimeType: "image/jpeg",
       },
     });
   }
@@ -102,6 +112,25 @@ IMPORTANT: Respond in the language requested by the user. The user's selected la
       contents: contents,
       config: {
         systemInstruction: systemInstruction,
+        maxOutputTokens: 800,
+        safetySettings: [
+          {
+            category: "HARM_CATEGORY_HARASSMENT" as any,
+            threshold: "BLOCK_NONE" as any,
+          },
+          {
+            category: "HARM_CATEGORY_HATE_SPEECH" as any,
+            threshold: "BLOCK_NONE" as any,
+          },
+          {
+            category: "HARM_CATEGORY_SEXUALLY_EXPLICIT" as any,
+            threshold: "BLOCK_NONE" as any,
+          },
+          {
+            category: "HARM_CATEGORY_DANGEROUS_CONTENT" as any,
+            threshold: "BLOCK_NONE" as any,
+          },
+        ],
       },
     });
 
@@ -231,6 +260,38 @@ export async function generateSpeech(text: string, languageCode: string, languag
       await new Promise(resolve => setTimeout(resolve, 1000 * Math.pow(2, attempt)));
     }
   }
+}
+
+async function resizeImage(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = (event) => {
+      const img = new Image();
+      img.src = event.target?.result as string;
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const MAX_WIDTH = 1024;
+        
+        let width = img.width;
+        let height = img.height;
+
+        if (width > MAX_WIDTH) {
+          const scale = MAX_WIDTH / width;
+          width = MAX_WIDTH;
+          height = height * scale;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext("2d");
+        ctx?.drawImage(img, 0, 0, width, height);
+        // Using jpeg at 0.7 quality is the "sweet spot" for AI text recognition vs file size
+        resolve(canvas.toDataURL("image/jpeg", 0.7));
+      };
+    };
+  });
 }
 
 function fileToBase64(file: File): Promise<string> {
