@@ -1,12 +1,43 @@
-kind: 'AppHostingYaml'
-version: 'v1'
+kind: AppHostingYaml
+version: v1
 runConfig:
   concurrency: 80
   cpu: 1
   memoryMiB: 512
-  # ADD THESE TWO LINES BELOW
-  environment:
-    - prod
+
+# This block bridges your configuration to the Vite BUILD process
+env:
+  # Sensitive Key: Reference the secret name you created in the Firebase Secrets UI
+  - variable: VITE_GEMINI_API_KEY
+    secret: GEMINI_API_KEY
+    availability: [BUILD, RUNTIME]
+
+  # Public Configuration: Hardcoding these in YAML is safe and ensures Vite finds them
+  - variable: VITE_FIREBASE_PROJECT_ID
+    value: gen-lang-client-0155184451
+    availability: [BUILD, RUNTIME]
+  - variable: VITE_FIREBASE_DATABASE_ID
+    value: altrmed-prod-db # Change this to 'altrmed-staging-db' for the staging branch
+    availability: [BUILD, RUNTIME]
+  - variable: VITE_FIREBASE_AUTH_DOMAIN
+    value: gen-lang-client-0155184451.firebaseapp.com
+    availability: [BUILD, RUNTIME]
+  - variable: VITE_FIREBASE_STORAGE_BUCKET
+    value: gen-lang-client-0155184451.firebasestorage.app
+    availability: [BUILD, RUNTIME]
+  - variable: VITE_FIREBASE_MESSAGING_SENDER_ID
+    value: "779913595734"
+    availability: [BUILD, RUNTIME]
+  - variable: VITE_FIREBASE_APP_ID
+    value: "1:779913595734:web:3ea82c613af71b2fb4a4f7"
+    availability: [BUILD, RUNTIME]
+  - variable: VITE_FIREBASE_API_KEY
+    value: AIzaSyAF2ol9gTliJEo1gnXcIbWlZt8hcEC58tg
+    availability: [BUILD, RUNTIME]
+  - variable: VITE_APP_URL
+    value: https://altrmed.in
+    availability: [BUILD, RUNTIME]
+
 scripts:
   build: 'npm run build'
   run: 'npm run start'

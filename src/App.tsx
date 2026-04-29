@@ -177,10 +177,12 @@ export default function App() {
           ? userPinCode.substring(0, 4).toLowerCase() + "xx" 
           : null;
 
-        const adsToCache = nextAds.filter(ad => 
-          ad.pinCode === "default" || 
-          (currentPinPrefix && ad.pinCode === currentPinPrefix)
-        );
+        const adsToCache = nextAds
+          .filter(ad => 
+            ad.pinCode === "default" || 
+            (currentPinPrefix && ad.pinCode === currentPinPrefix)
+          )
+          .map(({ imageBase64, ...rest }) => rest);
         
         if (!isCacheFull.current) {
           try {
@@ -236,11 +238,9 @@ export default function App() {
 
         if (isFresh && cachedAds && cachedAds.length > 0) {
           setAds(cachedAds);
-          // Mark these pins as already loaded in state so we don't re-fetch them immediately
-          const pins = new Set<string>(cachedAds.map((a: any) => a.pinCode));
-          setLoadedPins(pins);
-          console.log("Ad content restored from cache");
-          return; // Skip initial reach out to Firestore if cache is good
+          console.log("Ad metadata restored from cache; fetching images...");
+          fetchAds("default", true);
+          return;
         }
       } catch (err) {
         console.warn("Failed to load ads from cache:", err);
