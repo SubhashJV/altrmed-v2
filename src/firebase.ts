@@ -1,35 +1,35 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { initializeFirestore, persistentLocalCache } from 'firebase/firestore';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
+import firebaseConfigFromJson from '../firebase-applet-config.json';
 
-// 1. Core Config using secure Environment Variables
+// 1. Core Config using secure Environment Variables with Fallback to local config
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseConfigFromJson.apiKey,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfigFromJson.authDomain,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseConfigFromJson.projectId,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfigFromJson.storageBucket,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfigFromJson.messagingSenderId,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseConfigFromJson.appId
 };
 
 const app = initializeApp(firebaseConfig);
 
 // 2. Database Selection Logic
-// We default to your new Dev DB if the environment variable is missing
-const databaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID || 'altrmed-dev-db';
+const databaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID || firebaseConfigFromJson.firestoreDatabaseId || 'altrmed-dev-db';
 
 // 3. Initialize Firestore (Using the "Hybrid" approach)
-// We use initializeFirestore to enable 'persistentLocalCache' which makes 
-// the app feel faster by saving data locally on the user's device.
+// Experimental force long polling is used to prevent WebChannel transport errors in sandbox/proxy environments
 export const db = initializeFirestore(app, {
-  localCache: persistentLocalCache()
+  experimentalForceLongPolling: true,
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
 }, databaseId);
 
 // 4. Auth Services
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 
-// Debugging log (Keep this! It's your "Proof of Connection")
+// Debugging log
 console.log("AltrMed v2 - Database Connection:", databaseId);
 
 export default app;

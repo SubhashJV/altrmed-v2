@@ -57,6 +57,7 @@ export default function App() {
   const summaryContainerRef = useRef<HTMLDivElement>(null);
   const pendingIntents = useRef<string[]>([]);
   const lastSyncedPin = useRef<string>("");
+  const isCacheFull = useRef(false);
 
   // Optimization: Debounce PIN input to prevent excessive reads during typing
   useEffect(() => {
@@ -180,18 +181,22 @@ export default function App() {
           ad.pinCode === "default" || 
           (currentPinPrefix && ad.pinCode === currentPinPrefix)
         );
-
-        try {
-          localStorage.setItem("altrmed_ads_cache", JSON.stringify({
-            ads: adsToCache,
-            timestamp: Date.now()
-          }));
-        } catch (e) {
-          // If QuotaExceededError, stop trying to write to cache for this session to prevent log spam
-          console.log("Local cache full; proceeding with memory-only storage.");
-          // Only clear if it's the first time we hit the limit
-          if (localStorage.getItem("altrmed_ads_cache")) {
-             localStorage.removeItem("altrmed_ads_cache");
+        
+        if (!isCacheFull.current) {
+          try {
+            localStorage.setItem("altrmed_ads_cache", JSON.stringify({
+              ads: adsToCache,
+              timestamp: Date.now()
+            }));
+          } catch (e) {
+            // If QuotaExceededError, stop trying to write to cache for this session to prevent log spam
+            isCacheFull.current = true;
+            console.warn("Local storage quota exceeded; switching to memory-only storage for this session.");
+            
+            // Only clear if it's the first time we hit the limit
+            if (localStorage.getItem("altrmed_ads_cache")) {
+               localStorage.removeItem("altrmed_ads_cache");
+            }
           }
         }
         
@@ -713,7 +718,8 @@ export default function App() {
       } else if (error.code === 'auth/cancelled-popup-request') {
         setLoginError(null);
       } else {
-        setLoginError("An error occurred during sign-in. Please try again.");
+        const detail = error.message ? `: ${error.message}` : "";
+        setLoginError(`An error occurred during sign-in${detail}. Please ensure your domain is authorized in Firebase Console.`);
       }
     });
   };
