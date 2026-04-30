@@ -16,6 +16,11 @@ import { doc, onSnapshot, collection, setDoc, getDocs, query, where, getDoc, inc
 import { translations } from "./lib/translations";
 import { LotusLogo } from "./components/LotusLogo";
 
+// Cache management constants
+const AD_CACHE_SOFT_TTL = 24 * 60 * 60 * 1000; // 24 hours (soft limit for revalidation)
+const AD_CACHE_HARD_TTL = 30 * 24 * 60 * 60 * 1000; // 30 days (hard limit for monthly plan)
+const MAX_CACHED_REGIONS = 5; // Keep only 5 most recent regions to save storage
+
 const LANGUAGES = [
   { code: "en-IN", name: "English (India)" },
   { code: "hi-IN", name: "हिन्दी (Hindi)" },
@@ -173,33 +178,105 @@ export default function App() {
         const filtered = prev.filter(ad => !neededPins.includes(ad.pinCode));
         const nextAds = [...filtered, ...allResults];
         
-        // Cache management: Move to a silent fallback if quota is exceeded
-        const currentPinPrefix = userPinCode && userPinCode.length === 6 
-          ? userPinCode.substring(0, 4).toLowerCase() + "xx" 
-          : null;
-
-        const adsToCache = nextAds
-          .filter(ad => 
-            ad.pinCode === "default" || 
-            (currentPinPrefix && ad.pinCode === currentPinPrefix)
-          )
-          .map(({ imageBase64, ...rest }) => rest);
-        
+        // Cache Pruning Strategy: Store ads by region to allow granular pruning and save bandwidth
         if (!isCacheFull.current) {
           try {
-            localStorage.setItem("altrmed_ads_cache", JSON.stringify({
-              ads: adsToCache,
-              timestamp: Date.now()
-            }));
-          } catch (e) {
-            // If QuotaExceededError, stop trying to write to cache for this session to prevent log spam
-            isCacheFull.current = true;
-            console.warn("Local storage quota exceeded; switching to memory-only storage for this session.");
+            const cachedData = localStorage.getItem("altrmed_ads_cache");
+            let cache: any = { regions: {} };
             
-            // Only clear if it's the first time we hit the limit
-            if (localStorage.getItem("altrmed_ads_cache")) {
-               localStorage.removeItem("altrmed_ads_cache");
+            if (cachedData) {
+              try {
+                const parsed = JSON.parse(cachedData);
+                // Backward compatibility: Migrate old flat format to the new regions-based format
+                cache = parsed.regions ? parsed : { 
+                  regions: { 
+                    "default": { ads: parsed.ads || [], timestamp: parsed.timestamp || Date.now() } 
+                  } 
+                };
+              } catch (e) { 
+                cache = { regions: {} }; 
+              }
             }
+
+            // Update cache with newly fetched regions (including images to save bandwidth)
+            neededPins.forEach(p => {
+              const adsForPin = allResults.filter(ad => ad.pinCode === p);
+              if (adsForPin.length > 0) {
+                cache.regions[p] = {
+                  ads: adsForPin,
+                  timestamp: Date.now()
+                };
+              }
+            });
+
+            // 1. Zombie Pruning: Remove any region older than the TTL (30 days)
+            Object.keys(cache.regions).forEach(pin => {
+              if (Date.now() - cache.regions[pin].timestamp > AD_CACHE_HARD_TTL) {
+                delete cache.regions[pin];
+              }
+            });
+
+            // 2. Capacity Pruning: If still more than specific limit, remove the one with the oldest timestamp
+            const regionKeys = Object.keys(cache.regions);
+            if (regionKeys.length > MAX_CACHED_REGIONS) {
+              const sortedPins = [...regionKeys].sort((a, b) => 
+                cache.regions[a].timestamp - cache.regions[b].timestamp
+              );
+              
+              while (sortedPins.length > MAX_CACHED_REGIONS) {
+                const oldest = sortedPins.shift();
+                if (oldest) delete cache.regions[oldest];
+              }
+            }
+            
+            // Aggressive Retry Strategy for localStorage: 
+            // 1. First attempt: Save everything
+            // 2. Second attempt: Strip images from oldest regions (preserve metadata)
+            // 3. Third attempt: Delete oldest regions entirely
+            const saveToCache = (data: any, strategy: 'full' | 'strip_images' | 'drop_region' = 'full'): boolean => {
+              try {
+                localStorage.setItem("altrmed_ads_cache", JSON.stringify(data));
+                return true;
+              } catch (e) {
+                const pins = Object.keys(data.regions).sort((a, b) => 
+                  data.regions[a].timestamp - data.regions[b].timestamp
+                );
+                
+                if (pins.length === 0) return false;
+
+                if (strategy === 'full' || strategy === 'strip_images') {
+                  // Strategy: Strip images from the oldest region that still has them
+                  const oldestWithImages = pins.find(p => 
+                    data.regions[p].ads.some((ad: any) => ad.imageBase64)
+                  );
+
+                  if (oldestWithImages) {
+                    console.log(`Soft-pruning images from region ${oldestWithImages} to save space.`);
+                    data.regions[oldestWithImages].ads = data.regions[oldestWithImages].ads.map((ad: any) => {
+                      const { imageBase64, ...rest } = ad;
+                      return rest;
+                    });
+                    return saveToCache(data, 'strip_images');
+                  }
+                }
+
+                // If stripping images didn't help or no images left to strip, drop the oldest region
+                if (pins.length > 1) {
+                  console.log(`Hard-pruning region ${pins[0]} due to capacity limits.`);
+                  delete data.regions[pins[0]];
+                  return saveToCache(data, 'drop_region');
+                }
+                
+                return false;
+              }
+            };
+
+            if (!saveToCache(cache)) {
+              isCacheFull.current = true;
+              console.warn("Local storage cache full even after aggressive soft and hard pruning.");
+            }
+          } catch (e) {
+            console.error("Critical cache error:", e);
           }
         }
         
@@ -234,13 +311,44 @@ export default function App() {
     const cached = localStorage.getItem("altrmed_ads_cache");
     if (cached) {
       try {
-        const { ads: cachedAds, timestamp } = JSON.parse(cached);
-        const isFresh = Date.now() - timestamp < 24 * 60 * 60 * 1000; // 24-hour TTL
+        const parsed = JSON.parse(cached);
+        const cache = parsed.regions ? parsed : { 
+          regions: { 
+            "default": { ads: parsed.ads || [], timestamp: parsed.timestamp || Date.now() } 
+          } 
+        };
+        
+        const allCachedAds: any[] = [];
+        const pinsToMarkLoaded: string[] = [];
+        const pinsToRevalidate: string[] = [];
+        
+        Object.entries(cache.regions).forEach(([pin, data]: [string, any]) => {
+          const age = Date.now() - data.timestamp;
+          const isUsable = age < AD_CACHE_HARD_TTL;
+          
+          // Re-fetch if older than 24h OR if images were stripped to save space
+          const isStripped = data.ads && data.ads.some((ad: any) => !ad.imageBase64);
+          const needsRevalidation = age > AD_CACHE_SOFT_TTL || isStripped;
 
-        if (isFresh && cachedAds && cachedAds.length > 0) {
-          setAds(cachedAds);
-          console.log("Ad metadata restored from cache; fetching images...");
-          fetchAds("default", true);
+          if (isUsable && data.ads && data.ads.length > 0) {
+            allCachedAds.push(...data.ads);
+            pinsToMarkLoaded.push(pin);
+            if (needsRevalidation) pinsToRevalidate.push(pin);
+          }
+        });
+
+        if (allCachedAds.length > 0) {
+          setAds(allCachedAds);
+          setLoadedPins(new Set(pinsToMarkLoaded));
+          console.log(`Restored ${pinsToMarkLoaded.length} cached regions. Revalidating ${pinsToRevalidate.length}...`);
+          
+          // Background revalidation for stale but usable regions
+          pinsToRevalidate.forEach(p => fetchAds(p, true));
+          
+          // If default isn't present at all, trigger fetch
+          if (!pinsToMarkLoaded.includes("default")) {
+            fetchAds("default");
+          }
           return;
         }
       } catch (err) {
