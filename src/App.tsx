@@ -777,18 +777,24 @@ export default function App() {
             heightLeft -= contentHeight;
           }
           
+          const now = new Date();
+          const istOffset = 5.5 * 60 * 60 * 1000; // IST is UTC + 5:30
+          const istDate = new Date(now.getTime() + istOffset);
+          const timestamp = istDate.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+          const fileName = `AltrMed-Report-${timestamp}.pdf`;
+          
           if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)) {
             const dataUri = pdf.output('datauristring');
             const a = document.createElement('a');
             a.style.display = 'none';
             a.href = dataUri;
-            a.download = `consultation-report-${downloadCount}.pdf`;
+            a.download = fileName;
             a.target = "_blank";
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
           } else {
-            pdf.save(`consultation-report-${downloadCount}.pdf`);
+            pdf.save(fileName);
           }
           setDownloadCount(prev => prev + 1);
           setIsGeneratingPdf(false);
