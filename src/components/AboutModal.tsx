@@ -26,10 +26,10 @@ export function AboutModal({ isOpen, onClose }: AboutModalProps) {
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-lg bg-white rounded-3xl shadow-2xl z-[70] overflow-hidden border border-emerald-50"
+            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[92%] sm:w-full max-w-lg bg-white rounded-3xl shadow-2xl z-[70] overflow-hidden border border-emerald-50 flex flex-col max-h-[85vh] sm:max-h-[90vh]"
           >
             {/* Header with clean brand background */}
-            <div className="bg-white border-b border-gray-100 p-8 relative">
+            <div className="bg-white border-b border-gray-100 p-5 sm:p-8 relative shrink-0">
               <button
                 onClick={onClose}
                 className="absolute top-4 right-4 p-2 hover:bg-gray-100 rounded-full transition-colors text-gray-400"
@@ -38,26 +38,26 @@ export function AboutModal({ isOpen, onClose }: AboutModalProps) {
                 <X className="w-5 h-5" />
               </button>
               
-              <div className="flex items-center gap-3 mb-4">
-                <div className="bg-emerald-50 p-2 rounded-xl shadow-sm border border-emerald-100">
-                  <LotusLogo className="w-8 h-8" />
+              <div className="flex items-center gap-2 sm:gap-3 mb-2 sm:mb-4">
+                <div className="bg-emerald-50 p-1.5 sm:p-2 rounded-xl shadow-sm border border-emerald-100">
+                  <LotusLogo className="w-6 h-6 sm:w-8 sm:h-8" />
                 </div>
-                <h2 className="text-2xl font-bold tracking-tight text-[#2c4c5b]">
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#2c4c5b]">
                   About Altr<span className="text-[#4caf50]">Med</span>
                 </h2>
               </div>
-              <p className="text-gray-500 text-sm leading-relaxed max-w-[90%] font-medium">
+              <p className="text-gray-500 text-xs sm:text-sm leading-relaxed max-w-[90%] font-medium">
                 Your multilingual wellness companion for alternative and holistic health information.
               </p>
             </div>
 
             {/* Content Body */}
-            <div className="p-8 space-y-6 max-h-[70vh] overflow-y-auto custom-scrollbar">
+            <div className="p-5 sm:p-8 space-y-4 sm:space-y-6 overflow-y-auto custom-scrollbar flex-1">
               <div className="space-y-4">
-                <div className="flex gap-4">
+                <div className="flex gap-3 sm:gap-4">
                   <div className="flex-shrink-0 mt-1">
-                    <div className="bg-emerald-50 p-2 rounded-lg text-emerald-600">
-                      <Globe className="w-4 h-4" />
+                    <div className="bg-emerald-50 p-1.5 sm:p-2 rounded-lg text-emerald-600">
+                      <Globe className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>
                   </div>
                   <p className="text-gray-600 text-sm leading-relaxed">
@@ -65,10 +65,10 @@ export function AboutModal({ isOpen, onClose }: AboutModalProps) {
                   </p>
                 </div>
 
-                <div className="flex gap-4">
+                <div className="flex gap-3 sm:gap-4">
                   <div className="flex-shrink-0 mt-1">
-                    <div className="bg-amber-50 p-2 rounded-lg text-amber-600">
-                      <Shield className="w-4 h-4" />
+                    <div className="bg-amber-50 p-1.5 sm:p-2 rounded-lg text-amber-600">
+                      <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>
                   </div>
                   <p className="text-gray-600 text-sm leading-relaxed italic">
@@ -77,10 +77,10 @@ export function AboutModal({ isOpen, onClose }: AboutModalProps) {
                   </p>
                 </div>
 
-                <div className="flex gap-4">
+                <div className="flex gap-3 sm:gap-4">
                   <div className="flex-shrink-0 mt-1">
-                    <div className="bg-blue-50 p-2 rounded-lg text-blue-600">
-                      <MapPin className="w-4 h-4" />
+                    <div className="bg-blue-50 p-1.5 sm:p-2 rounded-lg text-blue-600">
+                      <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>
                   </div>
                   <p className="text-gray-600 text-sm leading-relaxed">
@@ -88,10 +88,10 @@ export function AboutModal({ isOpen, onClose }: AboutModalProps) {
                   </p>
                 </div>
 
-                <div className="flex gap-4">
+                <div className="flex gap-3 sm:gap-4">
                   <div className="flex-shrink-0 mt-1">
-                    <div className="bg-indigo-50 p-2 rounded-lg text-indigo-600">
-                      <Info className="w-4 h-4" />
+                    <div className="bg-indigo-50 p-1.5 sm:p-2 rounded-lg text-indigo-600">
+                      <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>
                   </div>
                   <p className="text-gray-600 text-sm leading-relaxed font-medium">
@@ -99,10 +99,10 @@ export function AboutModal({ isOpen, onClose }: AboutModalProps) {
                   </p>
                 </div>
 
-                <div className="flex gap-4">
+                <div className="flex gap-3 sm:gap-4">
                   <div className="flex-shrink-0 mt-1">
-                    <div className="bg-purple-50 p-2 rounded-lg text-purple-600">
-                      <Handshake className="w-4 h-4" />
+                    <div className="bg-purple-50 p-1.5 sm:p-2 rounded-lg text-purple-600">
+                      <Handshake className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>
                   </div>
                   <div className="text-gray-600 text-sm leading-relaxed">
@@ -124,10 +124,10 @@ export function AboutModal({ isOpen, onClose }: AboutModalProps) {
             </div>
 
             {/* Footer */}
-            <div className="px-8 py-5 bg-gray-50 border-t border-gray-100 flex justify-end">
+            <div className="px-5 sm:px-8 py-4 sm:py-5 bg-gray-50 border-t border-gray-100 flex justify-end shrink-0">
               <button
                 onClick={onClose}
-                className="px-6 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold shadow-md shadow-emerald-200 transition-all hover:scale-105 active:scale-95"
+                className="w-full sm:w-auto px-6 py-2.5 sm:py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold shadow-md shadow-emerald-200 transition-all hover:scale-105 active:scale-95"
               >
                 Got it
               </button>
