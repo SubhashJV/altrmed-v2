@@ -6,9 +6,10 @@ import { InputArea } from "./components/InputArea";
 import { AdminPanel } from "./components/AdminPanel";
 import { AboutModal } from "./components/AboutModal";
 import { generateResponse } from "./lib/gemini";
-import { Leaf, Download, Loader2, LogIn, LogOut, Navigation, Lock, Flower2, Sparkles, Activity, Info, Sprout, ShieldCheck, MessageSquare, FileText } from "lucide-react";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
+import { VoiceFirstMode } from "./components/VoiceFirstMode";
+import { Mic, Leaf, Download, Loader2, LogIn, LogOut, Navigation, Lock, Flower2, Sparkles, Activity, Info, Sprout, ShieldCheck, MessageSquare, FileText } from "lucide-react";
 import Markdown from "react-markdown";
 import { auth, googleProvider, db } from "./firebase";
 import { signInWithPopup, signOut, onAuthStateChanged, User } from "firebase/auth";
@@ -44,7 +45,7 @@ function categorizeIntent(text: string): string {
 export default function App() {
   const [isLoadingAds, setIsLoadingAds] = useState(false);
   const [messages, setMessages] = useState<any[]>([]);
-  const [history, setHistory] = useState<any[]>([]); 
+  const [history, setHistory] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [language, setLanguage] = useState(LANGUAGES[0].code);
@@ -53,6 +54,7 @@ export default function App() {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
+  const [showVoiceMode, setShowVoiceMode] = useState(false);
   const [ads, setAds] = useState<any[]>([]);
   const [userPinCode, setUserPinCode] = useState("");
   const [debouncedPinCode, setDebouncedPinCode] = useState("");
@@ -81,7 +83,7 @@ export default function App() {
       return;
     }
     console.log("Starting geolocation request...");
-    
+
     // Debug: Check if geolocation is actually allowed by policy
     if ((document as any).featurePolicy && !(document as any).featurePolicy.allowsFeature('geolocation')) {
       console.warn("Feature Policy: Geolocation is explicitly DISALLOWED in this document.");
@@ -101,7 +103,7 @@ export default function App() {
             signal: controller.signal
           });
           clearTimeout(timeoutId);
-          
+
           const data = await response.json();
           if (data && data.address && data.address.postcode) {
             setUserPinCode(data.address.postcode);
@@ -145,18 +147,18 @@ export default function App() {
 
   const fetchAds = async (pin?: string, force = false) => {
     // 1. Determine which PINs we actually need
-    const activePinPrefix = userPinCode && userPinCode.length === 6 
-      ? userPinCode.substring(0, 4).toLowerCase() + "xx" 
+    const activePinPrefix = userPinCode && userPinCode.length === 6
+      ? userPinCode.substring(0, 4).toLowerCase() + "xx"
       : null;
-    
+
     // If we're refreshing (no pin passed), we want to fetch current pin AND default
-    const pinsToFetch = pin 
-      ? [pin] 
+    const pinsToFetch = pin
+      ? [pin]
       : (activePinPrefix ? ["default", activePinPrefix] : ["default"]);
-    
+
     // 2. Filter out already loaded pins unless it's a forced refresh
-    const neededPins = force 
-      ? pinsToFetch 
+    const neededPins = force
+      ? pinsToFetch
       : pinsToFetch.filter(p => !loadedPins.has(p));
 
     if (neededPins.length === 0) return;
@@ -164,7 +166,7 @@ export default function App() {
     setIsLoadingAds(true);
     try {
       const allResults: any[] = [];
-      
+
       // 3. Perform targeted queries for each needed PIN
       await Promise.all(neededPins.map(async (targetPin) => {
         const q = query(collection(db, "ads"), where("pinCode", "==", targetPin));
@@ -177,24 +179,24 @@ export default function App() {
       setAds(prev => {
         const filtered = prev.filter(ad => !neededPins.includes(ad.pinCode));
         const nextAds = [...filtered, ...allResults];
-        
+
         // Cache Pruning Strategy: Store ads by region to allow granular pruning and save bandwidth
         if (!isCacheFull.current) {
           try {
             const cachedData = localStorage.getItem("altrmed_ads_cache");
             let cache: any = { regions: {} };
-            
+
             if (cachedData) {
               try {
                 const parsed = JSON.parse(cachedData);
                 // Backward compatibility: Migrate old flat format to the new regions-based format
-                cache = parsed.regions ? parsed : { 
-                  regions: { 
-                    "default": { ads: parsed.ads || [], timestamp: parsed.timestamp || Date.now() } 
-                  } 
+                cache = parsed.regions ? parsed : {
+                  regions: {
+                    "default": { ads: parsed.ads || [], timestamp: parsed.timestamp || Date.now() }
+                  }
                 };
-              } catch (e) { 
-                cache = { regions: {} }; 
+              } catch (e) {
+                cache = { regions: {} };
               }
             }
 
@@ -219,16 +221,16 @@ export default function App() {
             // 2. Capacity Pruning: If still more than specific limit, remove the one with the oldest timestamp
             const regionKeys = Object.keys(cache.regions);
             if (regionKeys.length > MAX_CACHED_REGIONS) {
-              const sortedPins = [...regionKeys].sort((a, b) => 
+              const sortedPins = [...regionKeys].sort((a, b) =>
                 cache.regions[a].timestamp - cache.regions[b].timestamp
               );
-              
+
               while (sortedPins.length > MAX_CACHED_REGIONS) {
                 const oldest = sortedPins.shift();
                 if (oldest) delete cache.regions[oldest];
               }
             }
-            
+
             // Aggressive Retry Strategy for localStorage: 
             // 1. First attempt: Save everything
             // 2. Second attempt: Strip images from oldest regions (preserve metadata)
@@ -238,15 +240,15 @@ export default function App() {
                 localStorage.setItem("altrmed_ads_cache", JSON.stringify(data));
                 return true;
               } catch (e) {
-                const pins = Object.keys(data.regions).sort((a, b) => 
+                const pins = Object.keys(data.regions).sort((a, b) =>
                   data.regions[a].timestamp - data.regions[b].timestamp
                 );
-                
+
                 if (pins.length === 0) return false;
 
                 if (strategy === 'full' || strategy === 'strip_images') {
                   // Strategy: Strip images from the oldest region that still has them
-                  const oldestWithImages = pins.find(p => 
+                  const oldestWithImages = pins.find(p =>
                     data.regions[p].ads.some((ad: any) => ad.imageBase64)
                   );
 
@@ -266,7 +268,7 @@ export default function App() {
                   delete data.regions[pins[0]];
                   return saveToCache(data, 'drop_region');
                 }
-                
+
                 return false;
               }
             };
@@ -279,10 +281,10 @@ export default function App() {
             console.error("Critical cache error:", e);
           }
         }
-        
+
         return nextAds;
       });
-      
+
       // 5. Track loaded status
       setLoadedPins(prev => {
         const next = new Set(prev);
@@ -306,26 +308,26 @@ export default function App() {
       locateUser(true);
       hasLocatedRef.current = true;
     }
-    
+
     // Attempt to load from persistent cache first
     const cached = localStorage.getItem("altrmed_ads_cache");
     if (cached) {
       try {
         const parsed = JSON.parse(cached);
-        const cache = parsed.regions ? parsed : { 
-          regions: { 
-            "default": { ads: parsed.ads || [], timestamp: parsed.timestamp || Date.now() } 
-          } 
+        const cache = parsed.regions ? parsed : {
+          regions: {
+            "default": { ads: parsed.ads || [], timestamp: parsed.timestamp || Date.now() }
+          }
         };
-        
+
         const allCachedAds: any[] = [];
         const pinsToMarkLoaded: string[] = [];
         const pinsToRevalidate: string[] = [];
-        
+
         Object.entries(cache.regions).forEach(([pin, data]: [string, any]) => {
           const age = Date.now() - data.timestamp;
           const isUsable = age < AD_CACHE_HARD_TTL;
-          
+
           // Re-fetch if older than 24h OR if images were stripped to save space
           const isStripped = data.ads && data.ads.some((ad: any) => !ad.imageBase64);
           const needsRevalidation = age > AD_CACHE_SOFT_TTL || isStripped;
@@ -341,10 +343,10 @@ export default function App() {
           setAds(allCachedAds);
           setLoadedPins(new Set(pinsToMarkLoaded));
           console.log(`Restored ${pinsToMarkLoaded.length} cached regions. Revalidating ${pinsToRevalidate.length}...`);
-          
+
           // Background revalidation for stale but usable regions
           pinsToRevalidate.forEach(p => fetchAds(p, true));
-          
+
           // If default isn't present at all, trigger fetch
           if (!pinsToMarkLoaded.includes("default")) {
             fetchAds("default");
@@ -370,7 +372,7 @@ export default function App() {
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
-      
+
       if (!currentUser) {
         setIsAdmin(false);
         return;
@@ -392,7 +394,7 @@ export default function App() {
       // Sync user profile once on login
       try {
         const userRef = doc(db, "users", currentUser.uid);
-        
+
         // Fetch existing profile to restore PIN code
         const userDoc = await getDoc(userRef);
         let currentPin = userPinCode;
@@ -436,31 +438,31 @@ export default function App() {
         pinCode: debouncedPinCode,
         lastActive: new Date().toISOString()
       }, { merge: true })
-      .then(() => {
-        lastSyncedPin.current = debouncedPinCode;
-      })
-      .catch((err: any) => {
-        if (err?.message?.includes("Quota exceeded")) {
-           console.warn("Quota reached; PIN not synced.");
-        } else {
-           console.error(err);
-        }
-      });
+        .then(() => {
+          lastSyncedPin.current = debouncedPinCode;
+        })
+        .catch((err: any) => {
+          if (err?.message?.includes("Quota exceeded")) {
+            console.warn("Quota reached; PIN not synced.");
+          } else {
+            console.error(err);
+          }
+        });
     }
   }, [user, debouncedPinCode]);
 
   const syncBatchedIntents = async () => {
     if (pendingIntents.current.length === 0 || !userPinCode || userPinCode.length < 4) return;
-    
+
     try {
       const prefix = userPinCode.substring(0, 4).toLowerCase() + "xx";
       const intentRef = doc(db, "regional_interests", prefix);
-      
+
       const updates: Record<string, any> = {};
       pendingIntents.current.forEach(cat => {
         updates[cat] = increment(1);
       });
-      
+
       await setDoc(intentRef, updates, { merge: true });
       pendingIntents.current = []; // Clear buffer on success
     } catch (error) {
@@ -471,30 +473,30 @@ export default function App() {
   const relevantAds = useMemo(() => {
     // 1. Get all default ads as the baseline
     const defaultAds = ads.filter(ad => ad.pinCode === "default");
-    
+
     // 2. If no pin code at all or too short, just return defaults
     if (!userPinCode || userPinCode.length < 4) {
       return defaultAds;
     }
-    
+
     // 3. Get location specific ads
     const prefix = userPinCode.substring(0, 4).toLowerCase();
     const locationAds = ads.filter(ad => ad.pinCode && ad.pinCode.toLowerCase().startsWith(prefix));
-    
+
     // 4. Merge Logic: Priority to location ads, fallback to defaults by region
     // Created a map of regions to ensure we have one ad per slot
     const adMap: Record<string, any> = {};
-    
+
     // Fill with defaults first
     defaultAds.forEach(ad => {
       if (ad.region) adMap[ad.region] = ad;
     });
-    
+
     // Overwrite with location specific ads
     locationAds.forEach(ad => {
       if (ad.region) adMap[ad.region] = ad;
     });
-    
+
     return Object.values(adMap);
   }, [ads, userPinCode]);
 
@@ -508,19 +510,19 @@ export default function App() {
 
   const handleSendMessage = async (text: string, image: File | null) => {
     const imageUrl = image ? URL.createObjectURL(image) : undefined;
-    
+
     const newUserMessage = {
       role: "user",
       text,
       imageUrl,
     };
-    
+
     setMessages((prev) => [...prev, newUserMessage]);
     setIsLoading(true);
 
     try {
       const langName = LANGUAGES.find((l) => l.code === language)?.name || "English";
-      
+
       // Privacy-First Batched Intent Tracking
       const category = categorizeIntent(text);
       pendingIntents.current.push(category);
@@ -531,7 +533,7 @@ export default function App() {
       }
 
       const response = await generateResponse(history, text, image, langName, language);
-      
+
       setHistory(response.newHistory);
       setMessages((prev) => [
         ...prev,
@@ -540,9 +542,9 @@ export default function App() {
     } catch (error: any) {
       console.error("Error generating response:", error);
       let errorMessage = "I'm sorry, I encountered an error processing your request. Please try again.";
-      
+
       const errorStr = typeof error === 'string' ? error : (error?.message || "");
-      
+
       if (errorStr.includes("429") || errorStr.includes("RESOURCE_EXHAUSTED") || error?.status === 429) {
         errorMessage = "API quota exceeded. Please try again later or check your Gemini API billing details.";
       } else if (errorStr.includes("timed out")) {
@@ -554,7 +556,7 @@ export default function App() {
         const cleanMsg = errorStr.includes("<html>") ? "Gateway Error" : errorStr;
         errorMessage = `Error: ${cleanMsg}. Please try again.`;
       }
-      
+
       setMessages((prev) => [
         ...prev,
         { role: "model", text: errorMessage },
@@ -566,11 +568,11 @@ export default function App() {
 
   const handleDownloadPdf = async () => {
     if (history.length === 0) return;
-    
+
     setIsGeneratingPdf(true);
     // Milestone: Sync remaining intents when downloading report
     syncBatchedIntents();
-    
+
     try {
       // Use the already filtered relevantAds which handle prefix normalization
       const targetAds = [...relevantAds];
@@ -581,24 +583,24 @@ export default function App() {
           setIsGeneratingPdf(false);
           return;
         }
-        
+
         try {
           const pdf = new jsPDF("p", "pt", "a4");
-          
+
           const pdfWidth = pdf.internal.pageSize.getWidth(); // 595.28
           const pdfHeight = pdf.internal.pageSize.getHeight(); // 841.89
-          
+
           // Layout dimensions
           const headerHeight = 90;
           const footerHeight = 90;
           const leftMargin = 40;
-          const contentWidth = 380; 
+          const contentWidth = 380;
           const rightSidebarX = leftMargin + contentWidth + 20; // 440
           const rightSidebarWidth = pdfWidth - rightSidebarX - 20; // 135.28
           const contentHeight = pdfHeight - headerHeight - footerHeight;
-          
+
           const sidebarAdW = rightSidebarWidth;
-          const sidebarAdH = (contentHeight - 20) / 2 - 10; 
+          const sidebarAdH = (contentHeight - 20) / 2 - 10;
           const bannerAdW = pdfWidth - 40; // Full width (20pt margins)
           const bannerAdH = headerHeight - 15; // Increased height to fill top/bottom areas
 
@@ -616,19 +618,19 @@ export default function App() {
                   resolve(base64);
                   return;
                 }
-                
+
                 // Fill background with white
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(0, 0, cropCanvas.width, cropCanvas.height);
-                
+
                 const imgRatio = img.width / img.height;
                 const targetRatio = targetW / targetH;
-                
+
                 let drawW = cropCanvas.width;
                 let drawH = cropCanvas.height;
                 let drawX = 0;
                 let drawY = 0;
-                
+
                 if (imgRatio > targetRatio) {
                   // Image is wider, scale width to match, pad height
                   drawW = cropCanvas.width;
@@ -642,7 +644,7 @@ export default function App() {
                   drawY = 0;
                   drawX = (cropCanvas.width - drawW) / 2;
                 }
-                
+
                 ctx.drawImage(img, drawX, drawY, drawW, drawH);
                 resolve(cropCanvas.toDataURL('image/jpeg', 0.95));
               };
@@ -658,9 +660,9 @@ export default function App() {
             let targetW = sidebarAdW - 4; // -4 for frame padding
             let targetH = sidebarAdH - 4;
             // a and d are banners (header/footer)
-            if (ad.region.endsWith('a') || ad.region.endsWith('d')) { 
-              targetW = bannerAdW - 4; 
-              targetH = bannerAdH - 4; 
+            if (ad.region.endsWith('a') || ad.region.endsWith('d')) {
+              targetW = bannerAdW - 4;
+              targetH = bannerAdH - 4;
             }
             processedAds[ad.region] = await fitImageToRatio(ad.imageBase64, targetW, targetH);
           }));
@@ -668,26 +670,26 @@ export default function App() {
           const drawAds = (pagePdf: any, pageNum: number) => {
             // 1. Draw Elegant Shaded Backgrounds for Ad Areas
             pagePdf.setFillColor(249, 250, 251); // Very light gray
-            
+
             // Header Shading
             pagePdf.rect(0, 0, pdfWidth, headerHeight, 'F');
-            
+
             // Footer Shading
             pagePdf.rect(0, pdfHeight - footerHeight, pdfWidth, footerHeight, 'F');
-            
+
             // Sidebar Shading
             pagePdf.rect(rightSidebarX - 10, 0, pdfWidth - rightSidebarX + 10, pdfHeight, 'F');
 
             // 2. Draw Separator Lines (Mirror squared C shape boundary)
             pagePdf.setDrawColor(229, 231, 235); // gray-200
             pagePdf.setLineWidth(1);
-            
+
             // Vertical boundary line (only between header and footer)
             pagePdf.line(rightSidebarX - 10, headerHeight, rightSidebarX - 10, pdfHeight - footerHeight);
-            
+
             // Horizontal header boundary line (stops at sidebar)
             pagePdf.line(0, headerHeight, rightSidebarX - 10, headerHeight);
-            
+
             // Horizontal footer boundary line (stops at sidebar)
             pagePdf.line(0, pdfHeight - footerHeight, rightSidebarX - 10, pdfHeight - footerHeight);
 
@@ -719,7 +721,7 @@ export default function App() {
 
             if (pageNum <= 4) {
               const prefix = pageNum.toString();
-              
+
               // Header (a) - Positioned at the very top with 20pt side margins
               const adA = processedAds[`${prefix}a`];
               if (adA) drawFramedAd(adA, 20, 10, bannerAdW, bannerAdH, `ad${prefix}a`, "ADVERTISEMENT");
@@ -753,11 +755,11 @@ export default function App() {
             windowWidth: contentWidth,
             width: contentWidth
           });
-          
+
           const imgData = canvas.toDataURL("image/jpeg", 0.95);
-          
+
           const chatImgHeight = (canvas.height * contentWidth) / canvas.width;
-          
+
           let heightLeft = chatImgHeight;
           let position = 0;
 
@@ -776,13 +778,13 @@ export default function App() {
             drawAds(pdf, currentPage);
             heightLeft -= contentHeight;
           }
-          
+
           const now = new Date();
           const istOffset = 5.5 * 60 * 60 * 1000; // IST is UTC + 5:30
           const istDate = new Date(now.getTime() + istOffset);
           const timestamp = istDate.toISOString().replace(/[:.]/g, '-').slice(0, 19);
           const fileName = `AltrMed-Report-${timestamp}.pdf`;
-          
+
           if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)) {
             const dataUri = pdf.output('datauristring');
             const a = document.createElement('a');
@@ -808,14 +810,14 @@ export default function App() {
               }, { merge: true }).catch(console.error);
             });
           }
-          
+
         } catch (err) {
           console.error("PDF generation error:", err);
           alert("Failed to generate PDF.");
           setIsGeneratingPdf(false);
         }
       }, 50);
-      
+
     } catch (error: any) {
       console.error("Error generating PDF:", error);
       alert("Failed to generate PDF summary.");
@@ -859,7 +861,7 @@ export default function App() {
       {/* Header */}
       <header className="bg-white border-b border-gray-200 px-1 py-1.5 sm:px-4 sm:py-3 flex items-center justify-between shadow-sm z-20 shrink-0">
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          <button 
+          <button
             onClick={() => setIsAboutModalOpen(true)}
             className="flex items-center gap-1 sm:gap-2 hover:opacity-80 transition-opacity"
             title="About AltrMed"
@@ -870,7 +872,7 @@ export default function App() {
             </h1>
           </button>
         </div>
-        
+
         <div className="flex items-center gap-1 sm:gap-3 overflow-x-auto ml-2 py-0.5">
           <div className="flex items-center gap-1 shrink-0">
             <div className="relative flex items-center">
@@ -904,7 +906,17 @@ export default function App() {
               </option>
             ))}
           </select>
-          
+          <button
+            onClick={() => setShowVoiceMode(!showVoiceMode)}
+            className={`flex items-center gap-1 p-1 sm:px-2.5 sm:py-1.5 rounded-lg text-xs font-bold transition-colors shrink-0 cursor-pointer ${showVoiceMode
+              ? "bg-[#4caf50] text-white"
+              : "bg-emerald-50 border border-emerald-200 text-[#2c4c5b] hover:bg-emerald-100"
+              }`}
+            title="Open Voice-First Mode"
+          >
+            <Mic className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{showVoiceMode ? "Exit Voice" : "Voice Mode"}</span>
+          </button>
           <button
             onClick={handleDownloadPdf}
             disabled={messages.length === 0 || isGeneratingPdf}
@@ -915,7 +927,7 @@ export default function App() {
             <span className="hidden lg:inline">{t.summary}</span>
           </button>
 
-          <button 
+          <button
             onClick={() => fetchAds(undefined, true)}
             disabled={isLoadingAds}
             className="p-1 sm:p-1.5 text-gray-400 hover:text-[#2c4c5b] hover:bg-gray-100 rounded-lg transition-all shrink-0"
@@ -923,7 +935,7 @@ export default function App() {
           >
             <Activity className={`w-3.5 h-3.5 sm:w-5 sm:h-5 ${isLoadingAds ? 'animate-pulse text-emerald-500' : ''}`} />
           </button>
-          
+
           {user ? (
             <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               {isAdmin && (
@@ -956,9 +968,15 @@ export default function App() {
       </header>
 
       {/* Main Content Area */}
-      <main className={`flex-1 ${!user ? 'overflow-x-hidden' : 'overflow-y-auto'} scroll-smooth relative`}>
+      <main className={`flex-1 ${!user && !showVoiceMode ? 'overflow-x-hidden' : 'overflow-y-auto'} scroll-smooth relative`}>
         <div className={`max-w-3xl mx-auto ${!user ? 'min-h-full' : 'min-h-full'} px-2 sm:px-6 flex flex-col`}>
-          {!user ? (
+          {showVoiceMode ? (
+            <VoiceFirstMode
+              initialLanguage={language}
+              onLanguageChange={setLanguage}
+              onClose={() => setShowVoiceMode(false)}
+            />
+          ) : !user ? (
             <div className="flex-1 flex flex-col items-center justify-start sm:justify-center w-full max-w-2xl mx-auto pt-8 sm:pt-4 pb-20 sm:pb-8 px-4 relative">
               {/* Vibrant Background Elements - Contained */}
               <div className="absolute inset-0 overflow-hidden -z-10 pointer-events-none">
@@ -966,14 +984,14 @@ export default function App() {
                 <div className="absolute bottom-1/4 -right-1/4 w-[350px] h-[350px] bg-blue-100/20 rounded-full blur-[100px]" />
                 <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-[300px] sm:h-[500px] bg-gradient-to-tr from-emerald-50/40 via-blue-50/20 to-amber-50/20 rounded-full blur-3xl opacity-60" />
               </div>
-              
+
               {/* Hero Section */}
-              <motion.div 
+              <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="text-center mb-2 sm:mb-4 relative w-full"
               >
-                <motion.div 
+                <motion.div
                   initial={{ scale: 0.8, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
                   transition={{ delay: 0.1, type: "spring", stiffness: 100 }}
@@ -988,13 +1006,13 @@ export default function App() {
                 <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-[#2c4c5b] mb-1 sm:mb-2">
                   Altr<span className="text-[#4caf50]">Med</span>
                 </h1>
-                
+
                 <h2 className="text-sm sm:text-2xl font-medium text-gray-700 leading-tight mb-2 sm:mb-3 italic px-4">
                   Discover Natural Healing with <br />
                   <span className="text-[#2c4c5b] font-bold not-italic text-[11px] sm:text-lg">Your Alternative Medicine Companion</span>
                 </h2>
 
-                <motion.div 
+                <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ delay: 0.3 }}
@@ -1020,11 +1038,10 @@ export default function App() {
                     transition={{ delay: 0.4 + idx * 0.1 }}
                     className="bg-white/60 backdrop-blur-sm p-1.5 sm:p-3 rounded-xl sm:rounded-2xl border border-white shadow-sm flex flex-col items-center text-center gap-1 sm:gap-1.5"
                   >
-                    <div className={`w-5 h-5 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center ${
-                      item.color === 'emerald' ? 'bg-emerald-50 text-emerald-600' :
+                    <div className={`w-5 h-5 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center ${item.color === 'emerald' ? 'bg-emerald-50 text-emerald-600' :
                       item.color === 'blue' ? 'bg-blue-50 text-blue-600' :
-                      'bg-amber-50 text-amber-600'
-                    }`}>
+                        'bg-amber-50 text-amber-600'
+                      }`}>
                       <item.icon className="w-2.5 h-2.5 sm:w-4 sm:h-4" />
                     </div>
                     <div>
@@ -1063,13 +1080,20 @@ export default function App() {
               </div>
 
               {/* Interaction Card */}
-              <motion.div 
+              <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ delay: 1.0 }}
                 className="w-full max-w-sm px-2"
               >
                 <div className="bg-white/40 backdrop-blur-md p-4 sm:p-6 rounded-[2rem] sm:rounded-[2.5rem] shadow-2xl border border-white/50 text-center flex flex-col items-center">
+                  <button
+                    onClick={() => setShowVoiceMode(true)}
+                    className="w-full flex items-center justify-center gap-2 sm:gap-3 bg-[#4caf50] hover:bg-[#43a047] text-white font-bold py-2.5 sm:py-3.5 px-4 sm:px-6 rounded-full shadow-lg transition-all duration-300 active:scale-[0.98] mb-2.5 text-[11px] sm:text-base cursor-pointer"
+                  >
+                    <Mic className="w-4 h-4 sm:w-5 sm:h-5" />
+                    Speak Symptoms (Voice-First Mode)
+                  </button>
                   <button
                     onClick={handleLogin}
                     className="w-full flex items-center justify-center gap-2 sm:gap-3 bg-[#2c4c5b] hover:bg-[#34596b] text-white font-bold py-2 sm:py-3.5 px-4 sm:px-6 rounded-full shadow-lg transition-all duration-300 active:scale-[0.98] group text-[11px] sm:text-base cursor-pointer"
@@ -1092,7 +1116,7 @@ export default function App() {
 
                   <AnimatePresence>
                     {loginError && (
-                      <motion.div 
+                      <motion.div
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: "auto" }}
                         exit={{ opacity: 0, height: 0 }}
@@ -1104,9 +1128,9 @@ export default function App() {
                   </AnimatePresence>
 
                   <div className="mt-0.5 sm:mt-1 text-center">
-                    <a 
-                      href="/privacy.html" 
-                      target="_blank" 
+                    <a
+                      href="/privacy.html"
+                      target="_blank"
                       rel="noopener noreferrer"
                       className="inline-block px-3 py-0.5 border border-gray-200 text-gray-400 hover:bg-gray-50 hover:text-gray-600 rounded-full text-[8px] sm:text-[11px] font-medium transition-all"
                     >
@@ -1117,14 +1141,14 @@ export default function App() {
               </motion.div>
             </div>
           ) : showAdminPanel && isAdmin ? (
-            <AdminPanel 
-              user={user} 
-              onRefreshAds={() => fetchAds(undefined, true)} 
+            <AdminPanel
+              user={user}
+              onRefreshAds={() => fetchAds(undefined, true)}
             />
           ) : (
             <>
               <Disclaimer languageCode={language} />
-              
+
               {messages.length === 0 ? (
                 <div className="flex-1 flex flex-col items-center justify-center min-h-[40vh] text-center px-4 py-8">
                   <div className="mb-4 transform transition-transform hover:scale-105">
@@ -1163,11 +1187,11 @@ export default function App() {
       </main>
 
       {/* Input Area */}
-      {user && (!showAdminPanel || !isAdmin) && (
+      {user && !showVoiceMode && (!showAdminPanel || !isAdmin) && (
         <div className="max-w-3xl mx-auto w-full">
-          <InputArea 
-            onSendMessage={handleSendMessage} 
-            isLoading={isLoading} 
+          <InputArea
+            onSendMessage={handleSendMessage}
+            isLoading={isLoading}
             languageCode={language}
           />
         </div>
@@ -1175,9 +1199,9 @@ export default function App() {
 
       {/* Hidden container for PDF generation */}
       <div style={{ position: "absolute", top: "-9999px", left: "-9999px" }}>
-        <div 
-          ref={summaryContainerRef} 
-          style={{ 
+        <div
+          ref={summaryContainerRef}
+          style={{
             fontFamily: "'Helvetica Neue', Helvetica, Arial, sans-serif",
             backgroundColor: "#ffffff",
             color: "#000000",
@@ -1196,7 +1220,7 @@ export default function App() {
               Consultation Report
             </span>
           </div>
-          
+
           <div style={{ marginBottom: "24px", fontSize: "11px", color: "#333", display: "flex", justifyContent: "space-between" }}>
             <p><strong>Date:</strong> {new Date().toLocaleDateString()}</p>
             <p><strong>Location PIN:</strong> {userPinCode || "Not provided"}</p>
@@ -1204,8 +1228,8 @@ export default function App() {
 
           <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
             {messages.map((msg, idx) => (
-              <div key={idx} style={{ 
-                padding: "0", 
+              <div key={idx} style={{
+                padding: "0",
                 backgroundColor: "#ffffff",
               }}>
                 <strong style={{ display: "block", marginBottom: "6px", color: "#000000", fontSize: "12px", textTransform: "uppercase", borderBottom: "1px solid #eee", paddingBottom: "4px" }}>
