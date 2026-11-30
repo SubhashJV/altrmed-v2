@@ -1,0 +1,8 @@
+services:
+  altrmed:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
